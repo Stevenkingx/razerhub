@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
-from razerhub import catalog, dpi, profiles
+from razerhub import catalog, direct, dpi, profiles
 from razerhub.devices import headset, kiyo
 from razerhub.devices.openrazer_bridge import OpenRazerDevice
 
@@ -43,16 +43,15 @@ class CatalogTest(unittest.TestCase):
     def test_reasons_come_in_order(self):
         unknown = next(p for p in range(0xF000, 0xFFFF) if p not in catalog.openrazer_devices())
         self.assertEqual(catalog.need(unknown).action, "report")
-        with mock.patch("importlib.util.find_spec", return_value=None):
+        with mock.patch.object(direct, "in_use", return_value=True):
+            for available, reachable, title in ((False, True, "Driver missing"), (True, False, "No access to this device"),
+                                                (True, True, "The device does not answer")):
+                with mock.patch.object(direct, "available", return_value=available), \
+                        mock.patch.object(catalog, "_reachable", return_value=reachable):
+                    self.assertEqual(catalog.need(0x84).title, title)
+        with mock.patch.object(direct, "in_use", return_value=False), \
+                mock.patch("importlib.util.find_spec", return_value=None):
             self.assertEqual(catalog.need(0x84).title, "Needs OpenRazer")
-        with mock.patch("importlib.util.find_spec", return_value=object()), \
-                mock.patch.object(catalog, "MODULES", ("no_such_module",)):
-            with mock.patch.object(catalog, "_secure_boot", return_value=True):
-                for fedora, action in ((True, "secureboot"), (False, "")):
-                    with mock.patch.object(catalog, "_fedora", return_value=fedora):
-                        self.assertEqual(catalog.need(0x84).action, action)
-            with mock.patch.object(catalog, "_secure_boot", return_value=False):
-                self.assertEqual(catalog.need(0x84).title, "Driver not loaded")
 
     def test_report_link_is_filled_in_and_short_enough(self):
         device = SimpleNamespace(name="Razer Thing", vendor_id=0x1532, product_id=0xF00,

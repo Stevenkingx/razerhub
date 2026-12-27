@@ -272,6 +272,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         self.on_devices_added = None  # set by the tray: re-apply profiles to new devices
         self._gone_at: dict[str, float] = {}
+        self._dpi_now: dict[str, int] = {}  # the last DPI each mouse announced
         self._settled_at = 0.0
         self.rescan()
         from .tray import razer_usb_ids
@@ -335,7 +336,7 @@ class MainWindow(QMainWindow):
                 device = next((d for d in self.devices if d.key == key), None)
                 if device is None:
                     return self.open(self.HOME)
-                page = PendingPage(device, self.open_secureboot) if device.pending else page_for(device)
+                page = PendingPage(device) if device.pending else page_for(device)
                 self.pages[key] = page
                 self.stack.addWidget(page)
         self.current = key
@@ -443,12 +444,14 @@ class MainWindow(QMainWindow):
     def _dpi_announced(self, product_id: int, dpi: int) -> None:
         for d in self.devices:
             if d.product_id == product_id:
+                self._dpi_now[d.key] = dpi
                 self._live_worker.submit(self._dpi_pressed, d, dpi)
                 if d.key in self.pages:
                     self.pages[d.key].dpi_changed(dpi)
 
-    @staticmethod
-    def _dpi_pressed(device: Device, dpi: int) -> None:
+    def _dpi_pressed(self, device: Device, dpi: int) -> None:
+        if self._dpi_now.get(device.key) != dpi:
+            return  # pressed again meanwhile: writing the stages around this one would take the mouse back to it
         try:
             device.dpi_pressed(dpi)
         except Exception:

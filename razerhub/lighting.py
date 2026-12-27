@@ -93,9 +93,14 @@ class OpenRazerTarget(Target):
         self.positions = positions or [c / self.cols for _ in range(self.rows) for c in range(self.cols)]
         self.on_release = on_release
         self.driver = self._driver_dir()
+        self.direct = self._direct_interface() if self.driver is None else None
         self._mode_at = 0.0
 
     def _driver_dir(self) -> str | None:
+        from . import direct
+
+        if direct.in_use():
+            return None
         for path in sorted(glob.glob(f"/sys/bus/hid/drivers/razer*/*:1532:{int(getattr(self.dev, '_pid', 0)):04X}.*")):
             files = [os.path.join(path, name) for name in ("matrix_custom_frame", "matrix_effect_custom")]
             try:
@@ -107,8 +112,26 @@ class OpenRazerTarget(Target):
                 return path
         return None
 
+    def _direct_interface(self):
+        """The same files without the kernel module (razerhub.direct)."""
+        from . import direct
+
+        if not direct.in_use() or not direct.available():
+            return None
+        from .direct import native
+
+        for interface in native.interfaces(int(getattr(self.dev, "_pid", 0))):
+            try:
+                if (interface.read("device_serial").decode().strip() == self.dev.serial
+                        and {"matrix_custom_frame", "matrix_effect_custom"} <= set(interface.files)):
+                    return interface
+            except (OSError, UnicodeDecodeError):
+                pass
+            interface.close()
+        return None
+
     def push(self, colors):
-        if self.driver is None:
+        if self.driver is None and self.direct is None:
             return self._push_daemon(colors)
         frame = bytearray()
         for r in range(self.rows):
@@ -124,6 +147,8 @@ class OpenRazerTarget(Target):
         self._mode_at = 0.0
 
     def _write(self, name: str, data: bytes) -> None:
+        if self.direct:
+            return self.direct.write(name, data)
         with open(os.path.join(self.driver, name), "wb", buffering=0) as f:
             f.write(data)
 
@@ -134,6 +159,8 @@ class OpenRazerTarget(Target):
         self.adv.draw()
 
     def release(self):
+        if self.direct:
+            self.direct.close()
         if self.on_release:
             self.on_release()
 
@@ -354,6 +381,8 @@ LIVE_EFFECTS: dict[str, type[Effect]] = {
 }
 
 
+AMBIENT_HELP = ("Follows the colors of your screen, so your desktop asks you to share it. The picture stays on this "
+                "computer and is not saved.")
 AMBIENT_REGIONS = {"full": "Full screen", "left": "Left", "top": "Top", "right": "Right", "bottom": "Bottom"}
 _regions: dict[str, str] = {}
 

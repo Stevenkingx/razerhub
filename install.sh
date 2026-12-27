@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
-# RazerHub installer: OpenRazer + RazerHub + menu entry, desktop icon, tray at login.
+# Installs RazerHub from its source: application, menu entry, desktop icon, tray at login.
 #
 #   ./install.sh                 install everything (asks for sudo when needed)
-#   ./install.sh --no-openrazer  skip OpenRazer (webcam/headset only)
-#   ./install.sh --uninstall     remove RazerHub (leaves OpenRazer and your profiles)
+#   ./install.sh --uninstall     remove RazerHub (leaves your profiles)
 #   ./install.sh --dry-run       print the commands without running them
 set -euo pipefail
 
 APP=razerhub
 PREFIX=/opt/razerhub
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WITH_OPENRAZER=1 DRY=0 MODE=install
+DRY=0 MODE=install
 
 for arg in "$@"; do
   case "$arg" in
-    --no-openrazer) WITH_OPENRAZER=0 ;;
     --uninstall) MODE=uninstall ;;
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n 2,8p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,7p "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -44,69 +42,27 @@ for id in $ID ${ID_LIKE:-}; do
     opensuse*|suse|sles) FAMILY=suse; break ;;
   esac
 done
-[[ -n $FAMILY ]] || { warn "Unrecognized distribution ($ID). Install OpenRazer and PySide6 manually and use --no-openrazer."; FAMILY=unknown; }
-
-install_openrazer() {
-  green "Installing OpenRazer ($FAMILY)"
-  case "$FAMILY" in
-    fedora)
-      if ! dnf repolist 2>/dev/null | grep -qi razer; then
-        if dnf --version 2>/dev/null | grep -q '^dnf5'; then
-          sudo_run dnf config-manager addrepo --from-repofile=https://openrazer.github.io/hardware:razer.repo
-        else
-          sudo_run dnf config-manager --add-repo https://openrazer.github.io/hardware:razer.repo
-        fi
-      fi
-      sudo_run dnf install -y kernel-devel openrazer-meta ;;
-    ubuntu)
-      sudo_run apt-get install -y software-properties-common
-      sudo_run add-apt-repository -y ppa:openrazer/stable
-      sudo_run apt-get update
-      sudo_run apt-get install -y openrazer-meta ;;
-    debian)
-      sudo_run apt-get update
-      sudo_run apt-get install -y "linux-headers-$(uname -r)" openrazer-meta ;;
-    arch)
-      sudo_run pacman -S --needed --noconfirm linux-headers openrazer-daemon openrazer-driver-dkms python-openrazer ;;
-    suse)
-      local repo="openSUSE_Tumbleweed"
-      [[ $ID == "opensuse-leap" ]] && repo="openSUSE_Leap_${VERSION_ID}"
-      sudo_run zypper --non-interactive addrepo --refresh \
-        "https://download.opensuse.org/repositories/hardware:razer/${repo}/hardware:razer.repo" || true
-      sudo_run zypper --non-interactive --gpg-auto-import-keys install openrazer-meta ;;
-    *) warn "Install OpenRazer manually: https://openrazer.github.io/#download"; return ;;
-  esac
-  # OpenRazer needs the user in "plugdev" and its daemon running in the user session.
-  local group
-  for group in plugdev openrazer; do  # the second one on Arch
-    if getent group "$group" >/dev/null && ! id -nG "$USER" | grep -qw "$group"; then
-      sudo_run gpasswd -a "$USER" "$group"
-      NEED_RELOGIN=1
-    fi
-  done
-  run systemctl --user enable --now openrazer-daemon.service 2>/dev/null || \
-    warn "Could not start openrazer-daemon now; it will start at your next login."
-}
+[[ -n $FAMILY ]] || { warn "Unrecognized distribution ($ID). Install PySide6, dbus-python, PyGObject, pyudev, evdev, numpy, make and gcc yourself."; FAMILY=unknown; }
 
 install_deps() {
   green "Installing RazerHub dependencies"
   case "$FAMILY" in
-    fedora) sudo_run dnf install -y python3 python3-pyside6 python3-pyudev python3-evdev python3-numpy python3-gobject \
+    fedora) sudo_run dnf install -y python3 python3-pyside6 python3-pyudev python3-evdev python3-numpy python3-gobject python3-dbus make gcc \
               alsa-utils v4l-utils pipewire-utils pipewire-gstreamer pulseaudio-utils ;;
     ubuntu|debian)
-      sudo_run apt-get install -y python3 python3-pyudev python3-evdev python3-numpy python3-gi gir1.2-gstreamer-1.0 \
+      sudo_run apt-get install -y python3 python3-pyudev python3-evdev python3-numpy python3-gi python3-dbus make gcc libc6-dev gir1.2-gstreamer-1.0 \
         gstreamer1.0-pipewire pipewire-bin pulseaudio-utils alsa-utils v4l-utils python3-venv
       sudo_run apt-get install -y python3-pyside6.qtwidgets python3-pyside6.qtmultimedia \
         python3-pyside6.qtmultimediawidgets python3-pyside6.qtnetwork python3-pyside6.qtgui 2>/dev/null || true ;;
-    arch) sudo_run pacman -S --needed --noconfirm python pyside6 qt6-multimedia qt6-svg python-pyudev python-evdev python-numpy python-gobject \
+    arch) sudo_run pacman -S --needed --noconfirm python pyside6 qt6-multimedia qt6-svg python-pyudev python-evdev python-numpy python-gobject python-dbus make gcc \
             gst-plugin-pipewire pipewire libpulse alsa-utils v4l-utils ;;
     suse) sudo_run zypper --non-interactive install python3 "python$(python3 -c 'import sys; print("%d%d" % sys.version_info[:2])')-pyside6" \
-            python3-pyudev python3-evdev python3-numpy python3-gobject gstreamer-plugin-pipewire pipewire-tools pulseaudio-utils alsa-utils v4l-utils ;;
+            python3-pyudev python3-evdev python3-numpy python3-gobject python3-dbus-python make gcc gstreamer-plugin-pipewire pipewire-tools pulseaudio-utils alsa-utils v4l-utils ;;
   esac
 }
 
 python_cmd() {
-  # Prefer the system Python (sees the distro's python3-openrazer). Fall back to a venv
+  # Prefer the system Python (it has the distribution's D-Bus and evdev modules). Fall back to a venv
   # with PySide6 from pip that still inherits system site-packages.
   if (( DRY )) || python3 -c 'import PySide6.QtWidgets, PySide6.QtMultimedia, PySide6.QtNetwork' 2>/dev/null; then
     echo "python3"
@@ -125,7 +81,12 @@ install_app() {
   sudo_run mkdir -p "$PREFIX"
   sudo_run rm -rf "$PREFIX/razerhub"
   sudo_run cp -r "$SRC/razerhub" "$PREFIX/"
-  sudo_run find "$PREFIX/razerhub" -name __pycache__ -prune -exec rm -rf {} +
+  run make -s -C "$SRC/native"  # OpenRazer's driver as a library: no kernel module to build or sign
+  sudo_run rm -rf "$PREFIX/vendor"
+  sudo_run mkdir -p "$PREFIX/vendor"
+  sudo_run cp -r "$SRC/third_party/openrazer" "$PREFIX/vendor/openrazer"
+  sudo_run install -m 755 "$SRC/native/librazer.so" "$PREFIX/vendor/librazer-$(uname -m).so"
+  sudo_run find "$PREFIX/razerhub" "$PREFIX/vendor" -name __pycache__ -prune -exec rm -rf {} +
   local py; py="$(python_cmd)"
   local launcher; launcher="$(mktemp)"
   cat >"$launcher" <<EOF
@@ -173,7 +134,7 @@ EOF
 
 uninstall_app() {
   green "Uninstalling RazerHub"
-  run pkill -f 'python3? -m razerhub' 2>/dev/null || true
+  run pkill -u "$USER" -f 'python3? -m razerhub' 2>/dev/null || true
   sudo_run rm -rf "$PREFIX" /usr/local/bin/$APP /usr/share/applications/$APP.desktop /etc/udev/rules.d/70-razerhub.rules \
     /usr/share/kglobalaccel/razerhub-shortcuts.desktop
   sudo_run find /usr/share/icons/hicolor \( -name "$APP.png" -o -name "$APP.svg" \) -delete
@@ -189,14 +150,6 @@ if [[ $MODE == uninstall ]]; then
   exit 0
 fi
 
-if (( WITH_OPENRAZER )); then
-  if python3 -c 'import openrazer.client' 2>/dev/null && systemctl --user cat openrazer-daemon.service >/dev/null 2>&1; then
-    green "OpenRazer is already installed"
-    run systemctl --user enable --now openrazer-daemon.service 2>/dev/null || true
-  else
-    install_openrazer
-  fi
-fi
 install_deps
 install_app
 
@@ -204,12 +157,7 @@ green "Done!"
 echo "  • Open RazerHub from the application menu or the desktop icon."
 echo "  • The RazerHub icon will appear in the system tray every time you log in."
 if (( NEED_RELOGIN )); then
-  warn "Log out and back in (or reboot) so OpenRazer can access your devices."
-fi
-# With Secure Boot the kernel only loads signed drivers, and one DKMS has just built is not.
-if (( WITH_OPENRAZER )) && [[ $FAMILY == fedora ]] && mokutil --sb-state 2>/dev/null | grep -q enabled; then
-  echo "  • Secure Boot is on. If keyboards and mice do not show up, OpenRazer's driver is not signed yet:"
-  echo "    open “Secure Boot & anti-cheat” in RazerHub (or run: razerhub secureboot)."
+  warn "Log out and back in (or reboot) to use key remapping and macros."
 fi
 if (( ! DRY )); then
   nohup /usr/local/bin/$APP --tray >/dev/null 2>&1 &

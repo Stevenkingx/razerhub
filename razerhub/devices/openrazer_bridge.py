@@ -12,7 +12,7 @@ from __future__ import annotations
 import functools
 import threading
 
-from .. import dpi, lighting
+from .. import direct, dpi, lighting
 from ..backends import alsa
 from . import audio
 from .base import RAZER_VID, Device, Feature
@@ -215,9 +215,7 @@ class OpenRazerDevice(Device):
     def _fresh_dev(self):
         """The daemon re-creates its device object when a device reconnects; look it up again by serial."""
         try:
-            from openrazer.client import DeviceManager
-
-            for d in DeviceManager().devices:
+            for d in direct.manager().devices:
                 if d.serial == self.serial:
                     self.dev = d
                     break
@@ -409,7 +407,7 @@ class OpenRazerDevice(Device):
                 feats.append(Feature("ambient_region", "Screen region", "choice", "Lighting",
                                      options=lighting.AMBIENT_REGIONS, get=lambda: lighting.ambient_region(self.key),
                                      set=lambda v: lighting.set_ambient_region(self.key, v),
-                                     depends_on=("effect", {"sw_ambient"})))
+                                     depends_on=("effect", {"sw_ambient"}), help=lighting.AMBIENT_HELP))
             if "wave" in hw or "wheel" in hw:
                 feats.append(Feature("direction", "Direction", "choice", "Lighting", options=DIRECTIONS,
                                      get=lambda: self.state["direction"], set=self._set_param("direction"),
@@ -446,7 +444,7 @@ class OpenRazerDevice(Device):
             feats.append(Feature("keyswitch", "Keyswitch optimization (gaming)", "toggle", "Keyboard",
                                  get=lambda: bool(d.keyswitch_optimization),
                                  set=lambda v: setattr(d, "keyswitch_optimization", bool(v))))
-        if self.has("game_mode_led"):
+        if self.has("game_mode_led") and not direct.in_use():  # the kernel module is what blocks the keys
             feats.append(Feature("game_mode", "Game mode", "toggle", "Keyboard",
                                  get=lambda: bool(d.game_mode_led), set=lambda v: setattr(d, "game_mode_led", bool(v))))
         if self.has("battery"):
@@ -534,10 +532,8 @@ class OpenRazerDevice(Device):
 
 def discover() -> list[Device]:
     try:
-        from openrazer.client import DeviceManager
-
         global _manager
-        _manager = DeviceManager()
+        _manager = direct.manager()
         return [OpenRazerDevice(dev) for dev in _manager.devices]
     except Exception:
         return []

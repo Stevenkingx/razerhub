@@ -111,11 +111,11 @@ impl Root {
         match self.system.family {
             Family::Fedora => self.install_packages(&[
                 "python3", "python3-pyside6", "python3-pyudev", "python3-evdev", "python3-numpy", "python3-gobject",
-                "alsa-utils", "v4l-utils", "pipewire-utils", "pipewire-gstreamer", "pulseaudio-utils", "mokutil",
+                "python3-dbus", "alsa-utils", "v4l-utils", "pipewire-utils", "pipewire-gstreamer", "pulseaudio-utils", "mokutil",
             ])?,
             Family::Ubuntu | Family::Debian => {
                 self.install_packages(&[
-                    "python3", "python3-venv", "python3-pyudev", "python3-evdev", "python3-numpy", "python3-gi",
+                    "python3", "python3-venv", "python3-pyudev", "python3-evdev", "python3-numpy", "python3-gi", "python3-dbus",
                     "gir1.2-gstreamer-1.0", "gstreamer1.0-pipewire", "pipewire-bin", "pulseaudio-utils", "alsa-utils",
                     "v4l-utils", "mokutil",
                     // What Qt loads. A desktop has most of it, but not every desktop has all.
@@ -131,12 +131,12 @@ impl Root {
                 }
             }
             Family::Arch => self.install_packages(&[
-                "python", "pyside6", "qt6-multimedia", "qt6-svg", "python-pyudev", "python-evdev", "python-numpy", "python-gobject",
+                "python", "pyside6", "qt6-multimedia", "qt6-svg", "python-pyudev", "python-evdev", "python-numpy", "python-gobject", "python-dbus",
                 "gst-plugin-pipewire", "libpulse", "alsa-utils", "v4l-utils",
             ])?,
             Family::Suse => {
                 self.install_packages(&[
-                    "python3", "python3-pip", "python3-pyudev", "python3-evdev", "python3-numpy", "python3-gobject",
+                    "python3", "python3-pip", "python3-pyudev", "python3-evdev", "python3-numpy", "python3-gobject", "python3-dbus-python",
                     "gstreamer-plugin-pipewire", "pipewire-tools", "pulseaudio-utils", "alsa-utils", "v4l-utils",
                     "libxcb-cursor0", "libgthread-2_0-0", "Mesa-libGL1", "Mesa-libEGL1", "mokutil",
                 ])?;
@@ -232,7 +232,7 @@ impl Root {
         let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(PAYLOAD));
         archive.set_preserve_ownerships(false);
         archive.unpack(&fresh).map_err(e)?;
-        for part in ["razerhub", "packaging"] {
+        for part in ["razerhub", "packaging", "vendor"] {
             let _ = fs::remove_dir_all(format!("{PREFIX}/{part}"));
             fs::rename(format!("{fresh}/{part}"), format!("{PREFIX}/{part}")).map_err(e)?;
         }

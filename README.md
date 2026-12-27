@@ -1,15 +1,16 @@
 # RazerHub
 
 Configure Razer hardware on Linux with the Synapse 4 features that so far only existed on Windows,
-especially **Kiyo webcams** and **headsets**. Keyboards, mice and mousepads go through OpenRazer.
+especially **Kiyo webcams** and **headsets**. Keyboards, mice and mousepads work through the
+[OpenRazer](https://openrazer.github.io) project's driver, which comes included.
 
 | Device | What you can configure |
 |---|---|
 | **Kiyo V2** (1532:0e0b) | Image presets (Default/Cool/Vibrant/Warm), HDR + mode, field of view, hardware mirror, 2D/3D noise reduction, metering, EV, ISO, 32-step shutter, face-detection AF, low-light AF, tracking sensitivity, 5 view presets (zoom/pan/tilt), mic noise reduction + Crystal Clear Voice, adaptive MJPEG, save to flash, every UVC control, live preview. |
 | **Barracuda X Chroma** (1532:0574) | Battery/charging/link, headphone and mic volume, sidetone + level, 10-band hardware EQ with presets, brightness, hardware effects, **per-LED software effects** (Starlight, Fire, Audio meter, 2-color Breathing, Wave), auto power-off. |
-| Keyboards / mice / mousepads | All OpenRazer effects (static, breathing 1/2/random, spectrum, wave + direction, reactive, ripple, starlight 1/2/random), software effects (Fire, Audio meter, Starlight on mice…), logo/scroll-wheel zones, DPI + up to 10 DPI stages, polling rate, scroll mode / smart-reel / acceleration, battery, low-battery warning, sleep timer, keyswitch optimization, game mode. |
+| Keyboards / mice / mousepads | All OpenRazer effects (static, breathing 1/2/random, spectrum, wave + direction, reactive, ripple, starlight 1/2/random), software effects (Fire, Audio meter, Starlight on mice…), logo/scroll-wheel zones, DPI + up to 10 DPI stages, polling rate, scroll mode / smart-reel / acceleration, battery, low-battery warning, sleep timer, keyswitch optimization; game mode with OpenRazer's kernel driver. |
 | Other headsets and webcams | BlackShark V2 HyperSpeed, BlackShark V2 Pro (2023) and Kiyo Pro, **experimental**: written from public notes, see [docs/headsets.md](docs/headsets.md). Volume and microphone controls for any Razer USB audio device. |
-| Anything else from Razer | Detected when plugged in, with what is missing to use it (OpenRazer, Secure Boot…) or a ready-made hardware report. |
+| Anything else from Razer | Detected when plugged in, with what is missing to use it or a ready-made hardware report. |
 
 Also:
 * **Ambient Awareness** (screen colors on your LEDs, via the Wayland screen-cast portal) and Audio meter, Fire, Starlight…
@@ -23,7 +24,9 @@ Also:
 * A window that shows each device wearing the lights it has right now, with its settings in tabs. While it is open,
   RazerHub draws the animated effects itself, so the pictures and the devices show the very same colors (can be
   turned off in Settings). Reactive and Ripple stay with the keyboard: only it knows which keys you press.
-* **Secure Boot & anti-cheat assistant** (Fedora): replaces the locally built OpenRazer and NVIDIA drivers with
+* **No kernel driver needed**: OpenRazer's driver runs as an ordinary program, so there is nothing to compile, no key
+  to enroll for Secure Boot and no restart. See [below](#keyboards-mice-and-mousepads).
+* **Secure Boot & anti-cheat assistant** (Fedora): replaces locally built NVIDIA and OpenRazer kernel drivers with
   signed ones, so Secure Boot stays on and games with Easy Anti-Cheat (Fortnite) start. It guides you through the
   firmware's blue screen and carries on after each restart. See [docs/secure-boot-anticheat.md](docs/secure-boot-anticheat.md).
 
@@ -53,11 +56,24 @@ RazerHub, repairs it or removes it. Without a window: `./razerhub-installer --cl
 For Fedora, Ubuntu, Debian, Arch, openSUSE Tumbleweed and distributions based on them, on x86-64. Not yet for systems
 with read-only system files (Silverblue, Bazzite, SteamOS).
 
-**What comes from others:** [OpenRazer](https://openrazer.github.io), the driver for keyboards, mice and mousepads, is
-installed from that project's own repository. Qt for Python comes from your distribution, or from PyPI when it does not
-have it.
+**What comes from others:** the driver for keyboards, mice and mousepads is the work of
+[OpenRazer](https://openrazer.github.io) and its contributors, included unchanged with its license
+([third_party/openrazer](third_party/openrazer)). Qt for Python comes from your distribution, or from PyPI when it does
+not have it.
 
-From the source: `./install.sh`, or build the installer with `installer/build.sh`.
+From the source: `./install.sh`, or build the installer with `installer/build.sh`. To run it without installing,
+compile the driver first: `make -C native` (needs a C compiler).
+
+## Keyboards, mice and mousepads
+
+OpenRazer is normally a kernel module, compiled on each computer. With Secure Boot on it has to be signed with a key
+made there, and the anti-cheat of games such as Fortnite does not accept computers with such a key. RazerHub runs the
+same driver code as an ordinary program that talks to the devices through `/dev/hidraw`. It supports the same devices,
+and other OpenRazer applications keep working with it.
+
+What only the kernel module can do: block Alt+Tab, Alt+F4 and the Super key in game mode. If you want that, or a device
+does not work without it, choose *OpenRazer's kernel driver* in the installer. If the module is already loaded, RazerHub
+uses it. `RAZERHUB_DRIVER=direct` or `=kernel` before the command decides otherwise.
 
 ## Notes
 

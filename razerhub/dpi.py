@@ -29,16 +29,18 @@ def parse(report: bytes) -> tuple[int, int] | None:
     return (x, y) if 50 <= x <= 60000 else None
 
 
-def _is_mouse(path: str) -> bool:
+def _is_mouse(path: str, product_id: int) -> bool:
+    from .catalog import openrazer_devices
+
     driver = Path("/sys/class/hidraw") / Path(path).name / "device" / "driver"
-    return driver.resolve().name == "razermouse"
+    return driver.resolve().name == "razermouse" or openrazer_devices().get(product_id, ("",))[0] == "mouse"
 
 
 def event_nodes() -> dict[str, int]:
     """hidraw path -> product id of every mouse interface that can announce DPI changes."""
     # 0x59 is the LampArray collection, which also numbers its reports 1..6
     return {h.path: h.product_id for h in enumerate_hidraw(RAZER_VID)
-            if REPORT_ID in h.report_ids() and 0x59 not in h.usage_pages and _is_mouse(h.path)}
+            if REPORT_ID in h.report_ids() and 0x59 not in h.usage_pages and _is_mouse(h.path, h.product_id)}
 
 
 class DpiWatcher:

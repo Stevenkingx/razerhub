@@ -432,7 +432,7 @@ class BarracudaXChroma(Device):
                     depends_on=("effect", {"sw_starlight", "sw_breathing", "sw_wave", "sw_ambient"})),
             Feature("ambient_region", "Screen region", "choice", "Chroma lighting", options=lighting.AMBIENT_REGIONS,
                     get=lambda: lighting.ambient_region(self.key), set=lambda v: lighting.set_ambient_region(self.key, v),
-                    depends_on=("effect", {"sw_ambient"})),
+                    depends_on=("effect", {"sw_ambient"}), help=lighting.AMBIENT_HELP),
         ]
         feats += audio.surround_features(self.name) + audio.mic_eq_features(self.name)
         feats += [

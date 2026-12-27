@@ -1,14 +1,19 @@
 """Writes razerhub/data/catalog.json: product id -> [kind, name] of every device OpenRazer knows.
 
-Run it on a machine with openrazer-daemon installed after OpenRazer adds devices. The list lets
-RazerHub and its installer name a device before any driver is installed.
+Run it after updating third_party/openrazer. The list lets RazerHub and its installer name a device
+without asking the driver.
 """
 import importlib
 import inspect
 import json
+import sys
+import types
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "razerhub/data/catalog.json"
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "third_party/openrazer"))
+sys.modules.setdefault("setproctitle", types.SimpleNamespace(setproctitle=None))
+OUT = ROOT / "razerhub/data/catalog.json"
 found = {}
 for part in ("keyboards", "mouse", "mouse_mat", "headsets", "core", "accessory"):
     module = importlib.import_module(f"openrazer_daemon.hardware.{part}")

@@ -192,7 +192,7 @@ class BandsRow(Row):
 class PendingPage(QWidget):
     """A device that is plugged in but cannot be configured: what is missing and how to get it."""
 
-    def __init__(self, device: Device, open_secureboot):
+    def __init__(self, device: Device):
         super().__init__()
         self.device = device
         columns = QHBoxLayout(self)
@@ -211,12 +211,7 @@ class PendingPage(QWidget):
         panel.addWidget(label(device.need.title, "section"))
         panel.addWidget(label(device.need.text, "subtitle", wrap=True))
         line = QHBoxLayout()
-        if device.need.action == "secureboot":
-            b = QPushButton("Open the assistant")
-            b.setObjectName("primary")
-            b.clicked.connect(open_secureboot)
-            line.addWidget(b)
-        elif device.need.action == "report":
+        if device.need.action == "report":
             if REPOSITORY:
                 b = QPushButton("Report it on GitHub")
                 b.setObjectName("primary")

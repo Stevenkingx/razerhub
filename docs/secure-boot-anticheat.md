@@ -8,7 +8,8 @@ starting. Nothing else has been tried yet; reports are welcome.
 
 ## The problem
 
-OpenRazer's kernel driver is compiled on your computer (DKMS). So is NVIDIA's (akmods). With Secure
+RazerHub does not need a kernel driver of its own (see the README). This is about computers that have OpenRazer's or
+NVIDIA's. OpenRazer's kernel driver is compiled on your computer (DKMS). So is NVIDIA's (akmods). With Secure
 Boot on, the kernel only loads signed drivers, so both tools sign what they build with a key they
 generate on your machine, and you enroll that key in the firmware as a *Machine Owner Key* (MOK).
 

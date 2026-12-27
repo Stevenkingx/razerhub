@@ -15,7 +15,6 @@ pub enum Family {
 pub struct Razer {
     pub name: String,
     pub kind: String,
-    pub needs_openrazer: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -113,7 +112,7 @@ pub fn devices(root: &Path) -> Vec<Razer> {
         let name = if name.starts_with("Razer") { name } else { format!("Razer {name}") };
         if !found.iter().any(|d| d.name == name) {
             let kind = known[0].as_str().unwrap_or_else(|| kind_of(&interfaces)).to_string();
-            found.push(Razer { needs_openrazer: known.is_array(), kind, name });
+            found.push(Razer { kind, name });
         }
     }
     found
@@ -205,7 +204,7 @@ mod tests {
         let found = devices(&root);
         fs::remove_dir_all(&root).unwrap();
         assert_eq!(found.len(), 2, "{found:?}");
-        assert_eq!((found[0].kind.as_str(), found[0].needs_openrazer), ("mouse", true));
-        assert_eq!((found[1].kind.as_str(), found[1].needs_openrazer), ("webcam", false));
+        assert_eq!(found[0].kind, "mouse");
+        assert_eq!(found[1].kind, "webcam");
     }
 }

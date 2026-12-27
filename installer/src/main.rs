@@ -11,7 +11,7 @@ const HELP: &str = "RazerHub installer
 
   razerhub-installer                 open the window
   razerhub-installer --cli           install from the terminal
-      --no-openrazer                 leave OpenRazer out (webcams and headsets only)
+      --kernel-driver                also install OpenRazer's kernel driver (not needed)
       --no-autostart                 do not start RazerHub at login
       --no-icon                      no icon on the desktop
   razerhub-installer --cli --uninstall
@@ -54,7 +54,7 @@ fn cli(flag: impl Fn(&str) -> bool) -> i32 {
         work::uninstall("sudo", tell);
         return code;
     }
-    let choices = Choices { openrazer: !flag("--no-openrazer") && !system::openrazer_installed(), at_login: !flag("--no-autostart"), icon: !flag("--no-icon") };
+    let choices = Choices { openrazer: flag("--kernel-driver") && !system::openrazer_installed(), at_login: !flag("--no-autostart"), icon: !flag("--no-icon") };
     work::install("sudo", choices, tell);
     if code == 0 {
         println!("\nRazerHub is installed.");

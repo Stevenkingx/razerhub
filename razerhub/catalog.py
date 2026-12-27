@@ -15,10 +15,10 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
+from . import direct
 from .devices.base import RAZER_VID, Device
 
 USB = Path("/sys/bus/usb/devices")
-MODULES = ("razerkbd", "razermouse", "razerkraken", "razeraccessory")
 
 
 @dataclass(frozen=True)
@@ -82,21 +82,12 @@ def plugged_in(root: Path = USB) -> list[UsbDevice]:
 class Need:
     title: str  # fits a tile
     text: str
-    action: str = ""  # "secureboot" | "report" | ""
+    action: str = ""  # "report" | ""
 
 
-def _secure_boot() -> bool:
-    try:
-        path = next(Path("/sys/firmware/efi/efivars").glob("SecureBoot-*"))
-        return path.read_bytes()[-1] == 1
-    except (OSError, StopIteration, IndexError):
-        return False
-
-
-def _fedora() -> bool:
-    from .secureboot.system import read
-
-    return "ID=fedora" in read("/etc/os-release").splitlines()  # the one the assistant works on
+def _reachable(pid: int) -> bool:
+    nodes = [Path("/dev", n.name) for n in Path("/sys/bus/hid/devices").glob(f"*:1532:{pid:04X}.*/hidraw/hidraw*")]
+    return bool(nodes) and all(os.access(n, os.R_OK | os.W_OK) for n in nodes)
 
 
 def _in_group(name: str) -> bool:
@@ -112,23 +103,22 @@ def need(pid: int) -> Need:
         return Need("Not supported yet",
                     "RazerHub found this device but does not know how to talk to it yet. Sending its details "
                     "helps to add it.", "report")
+    if direct.in_use():
+        if not direct.available():
+            return Need("Driver missing",
+                        "The part of RazerHub that talks to keyboards, mice and mousepads is not here. Run RazerHub's "
+                        "installer again, or `make -C native` if you are running it from its source.")
+        if not _reachable(pid):
+            return Need("No access to this device",
+                        "Your user may not use this device yet. Unplug it and plug it in again. If that does not "
+                        "help, restart the computer or run RazerHub's installer again.")
+        return Need("The device does not answer",
+                    "RazerHub knows this device but could not read its settings. Unplug it and plug it in again; "
+                    "if it is wireless, turn it on. If that does not help, send us its details.", "report")
     if importlib.util.find_spec("openrazer") is None:
         return Need("Needs OpenRazer",
-                    "OpenRazer, a free driver for Razer devices, is not installed. Run RazerHub's installer again "
-                    "and it takes care of it.")
-    if not any(Path("/sys/module", m).exists() for m in MODULES):
-        if _secure_boot() and not _fedora():
-            return Need("Blocked by Secure Boot",
-                        "Secure Boot is on and the key of OpenRazer's driver has not been confirmed. Run RazerHub's "
-                        "installer again: it asks for it, and shows what to choose on the blue screen at the next "
-                        "restart.")
-        if _secure_boot():
-            return Need("Blocked by Secure Boot",
-                        "Secure Boot is on and OpenRazer's driver is not signed with a key this computer trusts. "
-                        "The assistant sorts it out without turning Secure Boot off.", "secureboot")
-        return Need("Driver not loaded",
-                    "OpenRazer is installed but its driver is not running. This is normal right after installing it "
-                    "or updating the kernel: restart the computer.")
+                    "OpenRazer's kernel driver is running here, but the rest of OpenRazer is not installed. Run "
+                    "RazerHub's installer again and choose OpenRazer's kernel driver, or remove that driver.")
     if not (_in_group("plugdev") and _in_group("openrazer")):  # the second one on Arch
         return Need("Log out to finish",
                     "Your user has not been given access to Razer devices yet. Log out and back in.")

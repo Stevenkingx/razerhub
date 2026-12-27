@@ -34,7 +34,7 @@ static ART: [(&str, &[u8], &[u8]); 9] =
 pub fn step_name(id: &str) -> &'static str {
     match id {
         "dependencies" => "Getting what RazerHub needs",
-        "openrazer" => "Installing OpenRazer",
+        "openrazer" => "Installing OpenRazer's kernel driver",
         "application" => "Installing RazerHub",
         "access" => "Giving you access to your devices",
         "finish" => "Setting it up for you",
@@ -184,9 +184,8 @@ impl Installer {
         let art = ART.iter().map(|(kind, off, on)| {
             (*kind, (texture(ctx, format!("{kind}-off"), off), texture(ctx, format!("{kind}-on"), on)))
         }).collect();
-        let needed = system.devices.is_empty() || system.devices.iter().any(|d| d.needs_openrazer);
         let mut me = Installer {
-            choices: Choices { openrazer: needed && !system.openrazer, at_login: true, icon: true },
+            choices: Choices { openrazer: false, at_login: true, icon: true },
             system, art, page: Page::Welcome, removing: false, steps: vec![], log: vec![], show_log: false, warnings: vec![],
             needs: vec![], error: String::new(), events: None, lit: 0.0, started: Instant::now(), demo: demo.is_some(),
         };
@@ -198,17 +197,17 @@ impl Installer {
 
     /// Any page with made-up results, to look at it without installing anything.
     fn pretend(&mut self, page: &str) {
-        let razer = |name: &str, kind: &str, needs| Razer { name: name.into(), kind: kind.into(), needs_openrazer: needs };
+        let razer = |name: &str, kind: &str| Razer { name: name.into(), kind: kind.into() };
         self.system.installed = None;
         self.system.openrazer = false;
-        self.choices.openrazer = true;
+        self.choices.openrazer = page == "choices-ubuntu";
         self.log = vec!["$ dnf install -y openrazer-meta".into(), "Installing openrazer-daemon".into()];
         match page {
             "choices" => self.page = Page::Choices,
             "choices-ubuntu" => {
                 (self.system.family, self.system.pretty) = (Family::Ubuntu, "Ubuntu 26.04 LTS".into());
                 self.system.secure_boot = true;
-                self.system.devices = vec![razer("Razer DeathAdder V2", "mouse", true)];
+                self.system.devices = vec![razer("Razer DeathAdder V2", "mouse")];
                 self.page = Page::Choices;
             }
             "working" => {
@@ -275,7 +274,7 @@ impl Installer {
         let mut devices = self.system.devices.clone();
         if devices.is_empty() {
             devices = ["mouse", "keyboard", "headset", "webcam"]
-                .map(|k| Razer { name: String::new(), kind: k.into(), needs_openrazer: false }).to_vec();
+                .map(|k| Razer { name: String::new(), kind: k.into() }).to_vec();
         }
         devices.truncate(6);
         let n = devices.len();
@@ -348,19 +347,13 @@ impl Installer {
     fn choose(&mut self, ui: &mut Ui) {
         title(ui, "What gets installed");
         let mut yes = true;
-        option(ui, "RazerHub", "The application and the packages it is built on.", &mut yes, Some("Always"));
-        let names: Vec<_> = self.system.devices.iter().filter(|d| d.needs_openrazer)
-            .map(|d| d.name.strip_prefix("Razer ").unwrap_or(&d.name).to_string()).collect();
-        let who = match names.as_slice() {
-            [] => "Keyboards, mice and mousepads need it; webcams and headsets do not.".to_string(),
-            [one] => format!("Your {one} needs it."),
-            [all @ .., last] => format!("Your {} and {last} need it.", all.join(", ")),
-        };
-        let text = format!("A free driver made by the OpenRazer project, not by us. {who} \
-                            It comes from the project's own repository, which is added to your system.");
-        option(ui, "OpenRazer", &text, &mut self.choices.openrazer, self.system.openrazer.then_some("Already installed"));
+        option(ui, "RazerHub", "The application, the packages it is built on, and the OpenRazer project's driver for keyboards, mice and \
+                                 mousepads. The driver runs as an ordinary program, so nothing is added to the kernel.", &mut yes, Some("Always"));
         option(ui, "Start with the computer", "Keeps your settings applied, from the system tray.", &mut self.choices.at_login, None);
         option(ui, "Icon on the desktop", "RazerHub is in the application menu either way.", &mut self.choices.icon, None);
+        option(ui, "OpenRazer's kernel driver", "Not needed. Choose it if a device does not work without it, or to block Alt+Tab, Alt+F4 and \
+                the Super key in game mode. It comes from the OpenRazer project's own repository, which is added to your system.",
+               &mut self.choices.openrazer, self.system.openrazer.then_some("Already installed"));
         if self.choices.openrazer && self.system.secure_boot && !self.system.openrazer {
             if self.system.family == Family::Fedora {
                 heading(ui, "Secure Boot is on");
@@ -370,7 +363,7 @@ impl Installer {
                 heading(ui, "Secure Boot is on");
                 quiet(ui, "It can stay on. You will confirm the driver's key once, on a blue screen at the next restart; \
                            the last page shows how. Fortnite's anti-cheat does not accept computers with a key of their \
-                           own. If you play it, leave OpenRazer out.");
+                           own. If you play it, leave this driver out.");
             }
         }
     }
@@ -629,8 +622,8 @@ impl eframe::App for Installer {
                     Page::Failed => self.failed(ui),
                     Page::Removed => {
                         title(ui, "RazerHub was removed");
-                        ui.label("Your profiles are kept in ~/.config/razerhub. OpenRazer stays installed, since other \
-                                  programs may use it.");
+                        ui.label("Your profiles are kept in ~/.config/razerhub. If you installed OpenRazer's kernel driver, it \
+                                  stays, since other programs may use it.");
                     }
                 }});
             });

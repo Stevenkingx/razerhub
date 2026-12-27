@@ -107,9 +107,9 @@ class DpiNotices(QObject):
 
     def _load(self):
         try:
-            from openrazer.client import DeviceManager
+            from .. import direct
 
-            for d in DeviceManager().devices:
+            for d in direct.manager().devices:
                 if d.type == "mouse" and d.has("dpi_stages"):
                     self.mice[d._pid] = (re.sub(r" \((Wired|Wireless)\)$", "", d.name), [x for x, _ in d.dpi_stages[1]])
         except Exception:
