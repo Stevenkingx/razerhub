@@ -1,0 +1,24 @@
+# Pushing a tag such as v0.1.0 builds the installer and leaves a draft release to review and publish.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release --locked
+        working-directory: installer
+      - name: Pack
+        run: |
+          version="$(installer/target/release/razerhub-installer --version)"
+          test "v$version" = "$GITHUB_REF_NAME"
+          name="razerhub-installer-$version-x86_64.tar.gz"
+          tar -C installer/target/release --owner=0 --group=0 -czf "$name" razerhub-installer
+          sha256sum "$name" > "$name.sha256"
+      - run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes razerhub-installer-*
+        env: { GH_TOKEN: "${{ github.token }}" }

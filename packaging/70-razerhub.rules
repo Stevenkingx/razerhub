@@ -1,0 +1,5 @@
+# RazerHub: let the logged-in user talk to Razer HID interfaces (headsets, webcams).
+# Video nodes are already accessible through the "video" group / uaccess.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", TAG+="uaccess"
+# Key remapping and macros create a virtual input device.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

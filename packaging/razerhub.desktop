@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=RazerHub
+GenericName=Razer Hardware Settings
+Comment=Configure Razer webcams, headsets, keyboards and mice
+Exec=/usr/local/bin/razerhub
+Icon=razerhub
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=razer;webcam;kiyo;headset;barracuda;synapse;chroma;rgb;
+StartupWMClass=razerhub

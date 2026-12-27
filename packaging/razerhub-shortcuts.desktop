@@ -1,0 +1,34 @@
+[Desktop Entry]
+Type=Application
+Name=RazerHub
+Comment=RazerHub global shortcuts
+Icon=razerhub
+Exec=/usr/local/bin/razerhub
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=false
+Actions=view1;view2;view3;view4;view5;
+
+[Desktop Action view1]
+Name=Kiyo view preset 1
+Exec=/usr/local/bin/razerhub view 1
+X-KDE-Shortcuts=Meta+Ctrl+1
+
+[Desktop Action view2]
+Name=Kiyo view preset 2
+Exec=/usr/local/bin/razerhub view 2
+X-KDE-Shortcuts=Meta+Ctrl+2
+
+[Desktop Action view3]
+Name=Kiyo view preset 3
+Exec=/usr/local/bin/razerhub view 3
+X-KDE-Shortcuts=Meta+Ctrl+3
+
+[Desktop Action view4]
+Name=Kiyo view preset 4
+Exec=/usr/local/bin/razerhub view 4
+X-KDE-Shortcuts=Meta+Ctrl+4
+
+[Desktop Action view5]
+Name=Kiyo view preset 5
+Exec=/usr/local/bin/razerhub view 5
+X-KDE-Shortcuts=Meta+Ctrl+5

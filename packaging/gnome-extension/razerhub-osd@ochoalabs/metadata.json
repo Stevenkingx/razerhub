@@ -1,0 +1,7 @@
+{
+  "uuid": "razerhub-osd@ochoalabs",
+  "name": "RazerHub OSD",
+  "description": "Hides GNOME's volume popup while RazerHub shows its own Razer-style one.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/ochoalabs/razerhub"
+}
