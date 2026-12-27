@@ -196,7 +196,8 @@ def module_set(set_id: str, kernel: str, dkms: dict[str, list[str]], cert: bytes
         akmod = rpm_version("akmod-nvidia")
         s.builder = "akmods" if akmod else "dkms" if "nvidia" in dkms else ""
         s.version = read("/sys/module/nvidia/version") or rpm_version("xorg-x11-drv-nvidia") or akmod
-        s.wanted = bool(s.modules or s.builder or Path("/sys/module/nvidia").exists())
+        # Files of the driver stay behind when the card is replaced by another brand's.
+        s.wanted = Path("/sys/module/nvidia").exists() or bool((s.modules or s.builder) and nvidia_card())
         if s.wanted and not s.signed:
             if s.builder == "dkms":
                 s.blocker = "the NVIDIA driver was built with DKMS; only RPM Fusion's akmod-nvidia is supported"
@@ -236,13 +237,35 @@ def secure_boot_enabled() -> bool:
         return "enabled" in run("mokutil", "--sb-state")
 
 
+def nvidia_card(devices: Path = Path("/sys/bus/pci/devices")) -> bool:
+    return any(read(d / "vendor") == "0x10de" and read(d / "class").startswith("0x03") for d in devices.glob("*"))
+
+
+def passthrough_off(cmdline: str) -> bool:
+    """Whether the kernel was told to keep the IOMMU out of passthrough.
+
+    Epic's launcher looks at the setting, not at each device: it flagged a Fedora that was not in
+    passthrough but did not say so, and accepts one that says so although the amdgpu card has a
+    direct ("identity") mapping, which the kernel gives some graphics cards whatever the setting is.
+    """
+    off = False
+    for arg in cmdline.split():     # the last one wins
+        name, _, value = arg.partition("=")
+        if name == "iommu.passthrough":
+            off = value.lower() in ("0", "n", "no", "off", "false")
+        elif name == "iommu" and "pt" in value.split(","):
+            off = False
+    return off
+
+
 def checks() -> list[Check]:
     """The requirements Epic published for Easy Anti-Cheat Linux v2, as far as they can be read."""
     lockdown = read("/sys/kernel/security/lockdown")
     lsm = read("/sys/kernel/security/lsm").split(",")
-    groups = [read(p) for p in Path("/sys/kernel/iommu_groups").glob("*/type")]
     iommu = bool(list(Path("/sys/class/iommu").glob("*")))
-    passthrough = any(g == "identity" for g in groups)
+    cmdline = read("/proc/cmdline")
+    # Fedora leaves Intel's IOMMU off unless the firmware or this option asks for it.
+    ask_intel = not iommu and "GenuineIntel" in read("/proc/cpuinfo") and "intel_iommu=on" not in cmdline.split()
     sb = secure_boot_enabled()
     return [
         Check("secure_boot", "Secure Boot", sb, "enabled" if sb else "disabled in the firmware settings", "firmware"),
@@ -252,8 +275,9 @@ def checks() -> list[Check]:
         Check("lockdown", "Kernel lockdown", "[integrity]" in lockdown or "[confidentiality]" in lockdown,
               lockdown or "not available", "kernel"),
         Check("kexec", "kexec disabled", read("/proc/sys/kernel/kexec_load_disabled") == "1", "", "kernel"),
-        Check("iommu", "IOMMU on, passthrough off", iommu and not passthrough,
-              "" if iommu else "no IOMMU: enable AMD-Vi / VT-d in the firmware settings", "kernel" if iommu else "firmware"),
+        Check("iommu", "IOMMU on, passthrough off", iommu and passthrough_off(cmdline),
+              "" if iommu or ask_intel else "no IOMMU: enable AMD-Vi / VT-d in the firmware settings",
+              "kernel" if iommu or ask_intel else "firmware"),
         Check("bpf_lsm", "BPF security module", "bpf" in lsm, ",".join(lsm), ""),
     ]
 

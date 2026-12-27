@@ -116,6 +116,24 @@ class Parsers(unittest.TestCase):
         for kernel in (KERNEL, "7.4.0-0.rc1.20261201gitabc.12.fc46.x86_64", "7.3.6-300.fc45.aarch64"):
             self.assertTrue(system.STOCK_KERNEL.match(kernel), kernel)
 
+    def test_nvidia_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def device(name, vendor, kind):
+                (Path(tmp) / name).mkdir()
+                (Path(tmp) / name / "vendor").write_text(vendor + "\n")
+                (Path(tmp) / name / "class").write_text(kind + "\n")
+            device("0000:03:00.0", "0x1002", "0x030000")
+            device("0000:04:00.1", "0x10de", "0x040300")    # the sound part alone is not a graphics card
+            self.assertFalse(system.nvidia_card(Path(tmp)))
+            device("0000:04:00.0", "0x10de", "0x030200")
+            self.assertTrue(system.nvidia_card(Path(tmp)))
+
+    def test_iommu_passthrough_is_read_from_the_kernel_options(self):
+        for line, off in (("ro quiet iommu.passthrough=0", True), ("ro quiet", False), ("iommu.passthrough=1", False),
+                          ("iommu=pt", False), ("iommu.passthrough=0 iommu=pt", False),
+                          ("iommu.passthrough=1 iommu.passthrough=0", True), ("amd_iommu=on iommu.passthrough=off", True)):
+            self.assertEqual(system.passthrough_off(line), off, line)
+
     def test_kernel_options_for_failing_checks(self):
         ok = [Check("lockdown", "", True, fix="kernel"), Check("kexec", "", True, fix="kernel")]
         self.assertEqual(system.missing_kernel_args(ok), [])

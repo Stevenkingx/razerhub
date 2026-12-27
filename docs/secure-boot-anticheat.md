@@ -34,7 +34,9 @@ Fedora's kernels and signs them with its own key, which is on Epic's list. The a
 
 It also adds the kernel options the anti-cheat needs when they are missing (`lockdown=integrity`,
 `iommu.passthrough=0`, `sysctl.kernel.kexec_load_disabled=1`) and lists the requirements it can
-read: Secure Boot, TPM 2.0, kernel lockdown, kexec, IOMMU, the BPF security module.
+read: Secure Boot, TPM 2.0, kernel lockdown, kexec, IOMMU, the BPF security module. For the IOMMU it looks at
+the `iommu.passthrough=0` option itself, as Epic's launcher does: the kernel may still give an AMD graphics card a
+direct mapping, and the launcher accepts that.
 
 Without an NVIDIA card (or with the driver not in use) only OpenRazer is touched.
 
