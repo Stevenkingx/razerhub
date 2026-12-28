@@ -4,9 +4,9 @@ Configure Razer hardware on Linux with the Synapse 4 features that so far only e
 especially **Kiyo webcams** and **headsets**. Keyboards, mice and mousepads work through the
 [OpenRazer](https://openrazer.github.io) project's driver, which comes included.
 
-[![RazerHub in 17 seconds: the installer, the device pages and the lighting effects](docs/media/preview.webp)](https://github.com/Stevenkingx/razerhub/releases/download/v0.1.0/RazerHub-promo.mp4)
+[![RazerHub in 17 seconds: the installer, the device pages and the lighting effects](docs/media/preview.webp)](https://youtu.be/OT2WkVcS8sw)
 
-[Watch the full video](https://github.com/Stevenkingx/razerhub/releases/download/v0.1.0/RazerHub-promo.mp4) (91 seconds, with music).
+[Watch the full video on YouTube](https://youtu.be/OT2WkVcS8sw) (91 seconds, with music).
 
 | Device | What you can configure |
 |---|---|
