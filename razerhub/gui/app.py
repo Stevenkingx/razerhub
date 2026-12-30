@@ -21,6 +21,7 @@ from ..registry import discover_all
 from . import theme
 from .art import DeviceArt, icon, read_lights
 from .device_page import DevicePage, PendingPage, battery_state
+from .firmware import FirmwareWindow, Updates, installed_text
 from .widgets import Battery, KeyFocus, RailButton, Segmented, Switch, label
 
 KIND_ORDER = ["mouse", "keyboard", "keypad", "headset", "microphone", "speaker", "webcam", "mousemat", "accessory"]
@@ -188,6 +189,22 @@ class SettingsPage(QScrollArea):
         self.lock = self._switch(lay, "Switch off when the screen locks", "",
                                  lambda on: profiles.set_setting("lights_off_lock", on))
         lay.addSpacing(12)
+        lay.addWidget(label("Firmware updates", "section"))
+        self.firmware = self._switch(lay, "Look for new firmware once a week",
+                                     "Downloads a list of versions from RazerHub's page on GitHub; nothing about you or "
+                                     "your devices is sent. RazerHub asks before it updates anything.",
+                                     lambda on: profiles.set_setting("firmware_check", on))
+        line = QHBoxLayout()
+        self.firmware_text = label("", "help", wrap=True)
+        line.addWidget(self.firmware_text, 1)
+        self.firmware_look = QPushButton("Look now")
+        self.firmware_look.clicked.connect(self._look_for_firmware)
+        line.addWidget(self.firmware_look, 0, Qt.AlignTop)
+        lay.addLayout(line)
+        self.firmware_offers = QVBoxLayout()
+        lay.addLayout(self.firmware_offers)
+        window.updates.checked.connect(self._firmware_checked)
+        lay.addSpacing(12)
         lay.addWidget(label("Secure Boot and anti-cheat", "section"))
         secure = QHBoxLayout()
         secure.addWidget(label("Signed OpenRazer and NVIDIA drivers, for Secure Boot and games with Easy Anti-Cheat.",
@@ -215,6 +232,28 @@ class SettingsPage(QScrollArea):
         lay.addLayout(line)
         return s
 
+    def _look_for_firmware(self):
+        if self.window_.updates.check(asked=True):
+            self.firmware_look.setEnabled(False)
+            self.firmware_text.setText("Looking...")
+
+    def _firmware_checked(self, offers: list, online: bool):
+        from .secureboot import clear
+
+        self.firmware_look.setEnabled(True)
+        clear(self.firmware_offers)
+        self.firmware_text.setText(
+            "The list could not be downloaded, so this may be out of date." if not online
+            else "" if offers else "No newer firmware is known for the devices that are connected.")
+        for o in offers:
+            line = QHBoxLayout()
+            line.addWidget(label(f"{o.entry.name}: {installed_text(o.installed)} installed, {o.entry.version} "
+                                 "available"), 1)
+            b = QPushButton("Update..." if o.entry.installable else "Details")
+            b.clicked.connect(lambda _=False, i=o.entry.id: self.window_.updates.open(i))
+            line.addWidget(b)
+            self.firmware_offers.addLayout(line)
+
     def _set_live(self, on: bool):
         profiles.set_setting("live_colors", on)
         self.window_.sync_live()
@@ -235,6 +274,7 @@ class SettingsPage(QScrollArea):
         self.connected.setEnabled(self.osd.isChecked())
         self.idle.set_value(int(profiles.setting("lights_off_idle", 0) or 0))
         self.lock.setChecked(bool(profiles.setting("lights_off_lock", True)))
+        self.firmware.setChecked(bool(profiles.setting("firmware_check", True)))
 
 
 class MainWindow(QMainWindow):
@@ -265,6 +305,7 @@ class MainWindow(QMainWindow):
         self.home = HomePage()
         self.home.open_device.connect(self.open)
         self.home.scan.connect(lambda: self.rescan())
+        self.updates = Updates(self)
         self.settings = SettingsPage(self)
         self.stack.addWidget(self.home)
         self.stack.addWidget(self.settings)
@@ -396,7 +437,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _announce(device: Device) -> None:
         """Synapse-style card on screen for a device that was just connected."""
-        if not profiles.setting("device_osd", True):
+        if not profiles.setting("device_osd", True) or FirmwareWindow.working:  # it comes and goes while updating
             return
         lights = {zone: (x.effect, x.color, x.color2, x.brightness) for zone, x in read_lights(device).items()}
         notify_device(device, *((None, False) if device.pending else battery_state(device)), lights)
@@ -475,6 +516,7 @@ class MainWindow(QMainWindow):
             self._settled_at = time.monotonic() + self.SETTLE
             for ms in (700, 2000, int(self.SETTLE * 1000) + 300):
                 QTimer.singleShot(ms, lambda: self.rescan(force=False))
+            QTimer.singleShot(int(self.SETTLE * 1000), self.updates.look_for_unfinished)
             return
         self._ticks += 1
         if self._ticks % 3:  # the rest talks to the devices: every third second is enough
@@ -515,6 +557,8 @@ class MainWindow(QMainWindow):
             self.home.refresh()
 
     def quit_app(self):
+        if self.updates.busy:  # a device would be left without firmware
+            return self.updates.show_busy()
         from ..lighting import ENGINE
 
         self.dpi_watcher.stop()
@@ -542,6 +586,9 @@ class MainWindow(QMainWindow):
             e.ignore()  # keep running in the system tray
             self.hide()
             return
+        if self.updates.busy:
+            e.ignore()
+            return self.updates.show_busy()
         from ..lighting import ENGINE
 
         self._stop_live()
@@ -592,8 +639,11 @@ def main(tray: bool = False):
         conn = server.nextPendingConnection()
 
         def handle():
-            if bytes(conn.readAll()).strip() == b"secureboot":
+            message = bytes(conn.readAll()).strip().decode(errors="replace")
+            if message == "secureboot":
                 w.open_secureboot()
+            elif message.startswith("firmware:"):
+                w.updates.open(message.removeprefix("firmware:"))
             elif w.tray:
                 w.tray.show_window()
             else:

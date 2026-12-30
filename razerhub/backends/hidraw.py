@@ -53,6 +53,10 @@ class HidInterface:
     def report_ids(self) -> set[int]:
         return _report_ids(self.report_descriptor)
 
+    def feature_bytes(self) -> int:
+        """Size of the feature report without a number, 0 if there is none."""
+        return _feature_bytes(self.report_descriptor)
+
 
 def enumerate_hidraw(vendor_id: int | None = None, product_id: int | None = None) -> list[HidInterface]:
     found = []
@@ -174,6 +178,20 @@ def _usage_pages(desc: bytes) -> set[int]:
 
 def _report_ids(desc: bytes) -> set[int]:
     return {v for tag, v in _items(desc) if tag == 0x84}
+
+
+def _feature_bytes(desc: bytes) -> int:
+    size = count = number = bits = 0
+    for tag, v in _items(desc):
+        if tag == 0x74:
+            size = v
+        elif tag == 0x94:
+            count = v
+        elif tag == 0x84:
+            number = v
+        elif tag == 0xB0 and not number:
+            bits += size * count
+    return bits // 8
 
 
 def hexdump(data: bytes) -> str:

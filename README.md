@@ -30,6 +30,8 @@ Also:
   turned off in Settings). Reactive and Ripple stay with the keyboard: only it knows which keys you press.
 * **No kernel driver needed**: OpenRazer's driver runs as an ordinary program, so there is nothing to compile, no key
   to enroll for Secure Boot and no restart. See [below](#keyboards-mice-and-mousepads).
+* **Firmware updates**: once a week RazerHub looks for newer firmware for the connected devices and asks what to do. See
+  [below](#firmware-updates).
 * **Secure Boot & anti-cheat assistant** (Fedora): replaces locally built NVIDIA and OpenRazer kernel drivers with
   signed ones, so Secure Boot stays on and games with Easy Anti-Cheat (Fortnite) start. It guides you through the
   firmware's blue screen and carries on after each restart. See [docs/secure-boot-anticheat.md](docs/secure-boot-anticheat.md).
@@ -45,6 +47,7 @@ python3 -m razerhub set webcam hdr on
 python3 -m razerhub set headset eq_preset Game
 python3 -m razerhub profile webcam save Streaming
 python3 -m razerhub osd --demo       # preview the on-screen display
+python3 -m razerhub firmware         # installed and published firmware versions
 python3 -m razerhub secureboot       # Secure Boot & anti-cheat assistant (status: add "status")
 ```
 
@@ -68,6 +71,20 @@ not have it.
 From the source: `./install.sh`, or build the installer with `installer/build.sh`. To run it without installing,
 compile the driver first: `make -C native` (needs a C compiler).
 
+## Firmware updates
+
+Once a week RazerHub downloads [a list of versions](razerhub/data/firmware.json) from this repository and compares it
+with the connected devices. Nothing about you or your devices is sent, and it can be turned off in Settings. When there
+is something newer a popup asks what to do; nothing is installed without reading the risks and agreeing.
+
+RazerHub does not contain Razer's firmware. It downloads Razer's own updater from Razer's server, checks that it is
+exactly the known file, takes the firmware out without running the program, and sends it to the device in the same way
+that updater does. It then reads everything back before the device starts it. Drawings show how to get the device ready, and a popup with the
+percentage stays on screen until it can be unplugged. An interrupted update can be started again.
+
+Installing is only offered for models on which it has been tried. So far that is one, the **Basilisk V3 Pro** (mouse and
+wireless dongle, from 2.50.03 to 3.00.01). For the others RazerHub tells you about new versions and links to Razer's page.
+
 ## Keyboards, mice and mousepads
 
 OpenRazer is normally a kernel module, compiled on each computer. With Secure Boot on it has to be signed with a key
@@ -87,7 +104,7 @@ uses it. `RAZERHUB_DRIVER=direct` or `=kernel` before the command decides otherw
 * OpenRazer copies each effect to all your devices by default. RazerHub pauses that while it changes one, so every
   device keeps its own settings.
 * Changing the Kiyo's mic noise reduction makes the camera save to flash and restart, like in Synapse.
-* Factory reset, reboot and firmware commands are not exposed.
+* Factory reset and reboot commands are not exposed.
 * The headings use [Saira Semi Condensed](https://github.com/Omnibus-Type/Saira) (SIL Open Font License, included in
   `razerhub/assets/fonts`). The device drawings and the icon are RazerHub's own.
 

@@ -19,6 +19,7 @@ from . import direct
 from .devices.base import RAZER_VID, Device
 
 USB = Path("/sys/bus/usb/devices")
+BOOTLOADER = 0x110E  # what a device calls itself while it waits for firmware
 
 
 @dataclass(frozen=True)
@@ -167,5 +168,5 @@ def report_url(device: PendingDevice, repository: str) -> str:
 
 
 def pending(claimed: set[int]) -> list[PendingDevice]:
-    """Plugged-in Razer devices no driver took."""
-    return [PendingDevice(u) for u in plugged_in() if u.product_id not in claimed]
+    """Plugged-in Razer devices no driver took. One in the middle of a firmware update is not one of them."""
+    return [PendingDevice(u) for u in plugged_in() if u.product_id not in claimed | {BOOTLOADER}]

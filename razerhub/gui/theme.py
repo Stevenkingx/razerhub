@@ -39,6 +39,7 @@ QPushButton:focus {{ border-color: {ACCENT}; }}
 QPushButton:disabled {{ color: #666b65; border-color: {RAISED}; }}
 QPushButton#primary {{ background: {ACCENT}; color: {BLACK}; border: 1px solid {ACCENT}; font-weight: 600; }}
 QPushButton#primary:hover {{ background: #5fe747; }}
+QPushButton#primary:disabled {{ background: {RAISED}; color: #666b65; border-color: {RAISED}; }}
 
 QToolButton#tab {{ background: transparent; border: none; border-bottom: 3px solid transparent; color: {MUTED};
     font-family: "{DISPLAY}"; font-size: 12pt; font-weight: 600; padding: 8px 2px 7px 2px; margin-right: 22px; }}

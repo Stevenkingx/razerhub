@@ -12,6 +12,8 @@
   razerhub watch                   apply active profiles whenever a device is plugged in
   razerhub secureboot              Secure Boot & anti-cheat assistant (signed drivers, Fedora)
   razerhub secureboot status       what it would do, as text (--json for scripts)
+  razerhub firmware                installed and published firmware of the connected devices
+  razerhub firmware inspect FILE   what is inside one of Razer's updaters, without running it
 
 <device> is an index from `list`, a kind (webcam, headset, mouse...) or part of the name.
 """
@@ -126,6 +128,37 @@ def secureboot(a) -> None:
     assistant()
 
 
+def firmware(a) -> None:
+    from pathlib import Path
+
+    from .firmware import FirmwareError, index, package
+
+    if a.file:
+        try:
+            data = Path(a.file).read_bytes()
+            known = next((e for e in index.entries().values() if package.verified(e, data)), None)
+            print(f"The file Razer publishes for {known.name}, version {known.version}" if known
+                  else "Not one of the files in RazerHub's list")
+            for i in package.images(data):
+                print(f"  {i.product_id:04x}  version {i.version}  {len(i.data)} bytes at {i.start:#x}")
+        except (OSError, FirmwareError) as e:
+            sys.exit(f"razerhub: {e}")
+        return
+    if not index.check():
+        print("(the list could not be downloaded: using the one on this computer)")
+    devices = discover_all()
+    connected = {u.product_id for u in index.plugged_in()}
+    for e in index.entries().values():
+        for part in e.parts:
+            if part.product_id in connected:
+                print(f"{e.name}, {part.name.lower()}: {index.installed_version(e, part, devices) or 'unknown'} "
+                      f"installed, {e.version} published")
+    for e, part in index.waiting():
+        print(f"{e.name}, {part.name.lower()}: waiting for its firmware, open RazerHub to finish the update")
+    for d in devices:
+        d.close()
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="razerhub", description="Configure Razer hardware on Linux")
     p.add_argument("--tray", action="store_true", help="start minimized to the system tray")
@@ -151,7 +184,12 @@ def main(argv=None) -> None:
     s = sub.add_parser("secureboot", help="Secure Boot & anti-cheat assistant: signed OpenRazer/NVIDIA drivers")
     s.add_argument("action", nargs="?", choices=["status"], help="print the current state instead of opening the assistant")
     s.add_argument("--json", action="store_true", help="with status: machine-readable output")
+    s = sub.add_parser("firmware", help="installed and published firmware versions")
+    s.add_argument("action", nargs="?", choices=["inspect"], help="look inside one of Razer's updaters")
+    s.add_argument("file", nargs="?")
     a = p.parse_args(argv)
+    if a.cmd == "firmware" and bool(a.action) != bool(a.file):
+        p.error("firmware inspect needs a file")
 
     if a.cmd in (None, "gui"):
         from .gui.app import main as gui
@@ -165,6 +203,8 @@ def main(argv=None) -> None:
         return osd(["--demo"] if a.demo else [])
     if a.cmd == "secureboot":
         return secureboot(a)
+    if a.cmd == "firmware":
+        return firmware(a)
     devices = discover_all()
     if a.cmd == "list":
         for i, d in enumerate(devices):

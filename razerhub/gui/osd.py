@@ -28,12 +28,12 @@ from PySide6.QtGui import (
     QColor, QFont, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
 )
 from PySide6.QtNetwork import QLocalServer
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from .. import profiles
 from ..dpi import DpiWatcher, stages_for
 from ..notify import socket_path
-from .art import DRAWINGS, Lamps, Light, draw_icon
+from .art import DRAWINGS, Lamps, Light, draw_filling, draw_icon
 from .theme import WARN, display_font, load_fonts
 from .tray import ASSETS
 
@@ -41,6 +41,9 @@ ACCENT = QColor("#44d62c")
 SEGMENTS = 20
 W, H = 380, 92
 CARD = 460, 164  # a device that was just connected
+QUESTION = 520, 190  # something to answer, and where its text starts
+QUESTION_TEXT = 196
+QUESTION_MS = 45_000
 HOLD_MS = 1600
 CARD_MS = 4200
 
@@ -128,6 +131,185 @@ class DpiNotices(QObject):
                 self.changed.emit({"name": name, "dpi": x, "stages": fresh})
 
 
+def draw_panel(p: QPainter, panel: QRectF, glow: QColor) -> None:
+    for i in range(8, 0, -1):  # soft outer glow
+        c = QColor(glow)
+        c.setAlpha(int(5 + (8 - i) * 2.2))
+        p.setPen(QPen(c, i * 1.3))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(panel, 16, 16)
+    bg = QLinearGradient(panel.topLeft(), panel.bottomLeft())
+    bg.setColorAt(0, QColor(24, 24, 24, 245))
+    bg.setColorAt(1, QColor(8, 8, 8, 245))
+    p.setBrush(bg)
+    edge = QColor(glow)
+    edge.setAlpha(170)
+    p.setPen(QPen(edge, 1.2))
+    p.drawRoundedRect(panel, 16, 16)
+
+
+def place(widget: QWidget, lift: int = 0) -> None:
+    """Centered near the bottom of the main screen."""
+    g = QGuiApplication.primaryScreen().availableGeometry()
+    widget.move(g.center().x() - widget.width() // 2, g.bottom() - widget.height() - 110 - lift)
+
+
+class Progress(QWidget):
+    """Stays on screen, above the other popups, while a device must not be unplugged."""
+
+    COLORS = {"running": ACCENT, "done": ACCENT, "failed": QColor("#d63c2c")}
+    STAYS = {"running": 60_000, "done": 6000, "failed": 15_000}  # running: only if RazerHub stopped telling
+
+    def __init__(self):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                         | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint | Qt.WindowTransparentForInput)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setFixedSize(*QUESTION)
+        self.msg: dict = {}
+        self.timer = QTimer(self, singleShot=True, timeout=self.hide)
+
+    def tell(self, msg: dict) -> None:
+        self.msg = {**msg, "percent": max(0, min(100, int(msg.get("percent", 0))))}
+        if not self.isVisible():
+            place(self, 190)
+            self.show()
+        self.update()
+        self.timer.start(self.STAYS.get(msg.get("state"), 6000))
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        panel = QRectF(10, 10, self.width() - 20, self.height() - 20)
+        state, percent = self.msg.get("state"), self.msg.get("percent", 0)
+        color = self.COLORS.get(state, ACCENT)
+        draw_panel(p, panel, color)
+        p.save()
+        p.translate(panel.left() + 8, panel.top() + 24)
+        p.scale(0.42, 0.42)
+        draw_filling(p, self.msg.get("device", ""), percent / 100, color.getRgb()[:3])
+        p.restore()
+        x0, width = float(QUESTION_TEXT), self.width() - QUESTION_TEXT - 28
+        small = QFont(self.font())
+        small.setPointSizeF(9)
+        p.setFont(small)
+        p.setPen(QColor("#9a9a9a"))
+        p.drawText(QRectF(x0, 26, width - 96, 18), Qt.AlignLeft | Qt.AlignVCenter, self.msg.get("about", ""))
+        if state == "running":
+            p.setFont(display_font(24, QFont.Bold))
+            p.setPen(QColor("#f2f2f2"))
+            p.drawText(QRectF(x0 + width - 96, 26, 96, 42), Qt.AlignRight | Qt.AlignVCenter, f"{percent}%")
+        p.setFont(display_font(15))
+        p.setPen(QColor("#f2f2f2"))
+        room = int(width - (100 if state == "running" else 0))
+        p.drawText(QRectF(x0, 44, room, 26), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(self.msg.get("title", ""), Qt.ElideRight, room))
+        bar = QRectF(x0, 82, width, 10)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 26))
+        p.drawRoundedRect(bar, 5, 5)
+        if percent:
+            p.setBrush(color)
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), max(10.0, width * percent / 100), bar.height()), 5, 5)
+        p.setFont(display_font(12.5))
+        p.setPen({"running": QColor(WARN), "failed": QColor("#e08a7e")}.get(state, QColor("#d0d4cf")))
+        p.drawText(QRectF(x0, 104, width, 56), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self.msg.get("text", ""))
+
+
+class Question(QWidget):
+    """The one popup that can be clicked: it says something about a device and offers what to do.
+
+    Unanswered, it goes away by itself. It never takes the keyboard, so typing elsewhere cannot answer it.
+    """
+
+    answered = Signal(str)  # what the chosen button stands for
+    STYLE = f"""
+        QPushButton {{ background: #232623; color: #eceeeb; border: 1px solid #343834; border-radius: 4px;
+                       padding: 6px 16px; font-size: 10pt; }}
+        QPushButton:hover {{ border-color: #969c95; }}
+        QPushButton#primary {{ background: {ACCENT.name()}; color: #000000; border-color: {ACCENT.name()}; font-weight: 600; }}
+        QPushButton#primary:hover {{ background: #5fe747; }}"""
+
+    def __init__(self):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
+                         | Qt.WindowDoesNotAcceptFocus | Qt.X11BypassWindowManagerHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setFixedSize(*QUESTION)
+        self.setStyleSheet(self.STYLE)
+        self.queue: list[dict] = []
+        self.msg: dict = {}
+        self.line = QHBoxLayout()
+        self.line.setSpacing(8)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(QUESTION_TEXT, 0, 28, 26)
+        lay.addStretch(1)
+        lay.addLayout(self.line)
+        self.timer = QTimer(self, singleShot=True, interval=QUESTION_MS, timeout=self._next)
+
+    def ask(self, msg: dict) -> None:
+        if msg not in (self.msg, *self.queue):
+            self.queue.append(msg)
+        if not self.isVisible():
+            self._next()
+
+    def _next(self) -> None:
+        while self.line.count():
+            if w := self.line.takeAt(0).widget():
+                w.hide()
+                w.deleteLater()
+        self.msg = self.queue.pop(0) if self.queue else {}
+        if not self.msg:
+            return self.hide()
+        for i, (text, answer) in enumerate(self.msg.get("buttons", [])):
+            b = QPushButton(text)
+            b.setObjectName("" if i else "primary")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, a=answer: self._answer(a))
+            self.line.addWidget(b)
+        self.line.addStretch(1)
+        place(self)
+        self.show()
+        self.update()
+        self.timer.start()
+
+    def _answer(self, answer: str) -> None:
+        if answer:
+            self.answered.emit(answer)
+        self._next()
+
+    def enterEvent(self, _):
+        self.timer.stop()  # somebody is reading it
+
+    def leaveEvent(self, _):
+        self.timer.start()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        panel = QRectF(10, 10, self.width() - 20, self.height() - 20)
+        draw_panel(p, panel, ACCENT)
+        p.save()
+        p.translate(panel.left() + 8, panel.top() + 24)
+        p.scale(0.42, 0.42)
+        DRAWINGS.get(self.msg.get("device"), DRAWINGS["accessory"])(p, Lamps({"main": Light("static", (68, 214, 44))}, 0.0))
+        p.restore()
+        x0, width = float(QUESTION_TEXT), self.width() - QUESTION_TEXT - 28
+        small = QFont(self.font())
+        small.setPointSizeF(9)
+        p.setFont(small)
+        p.setPen(QColor("#9a9a9a"))
+        p.drawText(QRectF(x0, 26, width, 18), Qt.AlignLeft | Qt.AlignVCenter, self.msg.get("about", ""))
+        p.setFont(display_font(15))
+        p.setPen(QColor("#f2f2f2"))
+        p.drawText(QRectF(x0, 44, width, 26), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(self.msg.get("title", ""), Qt.ElideRight, int(width)))
+        p.setFont(small)
+        p.setPen(QColor("#d0d4cf"))
+        p.drawText(QRectF(x0, 74, width, 52), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, self.msg.get("text", ""))
+
+
 class Osd(QWidget):
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
@@ -162,11 +344,8 @@ class Osd(QWidget):
         self.update()
 
     def _place(self):
-        screen = QGuiApplication.screenAt(QGuiApplication.primaryScreen().geometry().center()) \
-            or QGuiApplication.primaryScreen()
-        g = screen.availableGeometry()
         self.setFixedSize(*(CARD if self.mode == "device" else (W, H)))
-        self.move(g.center().x() - self.width() // 2, g.bottom() - self.height() - 110)
+        place(self)
 
     def show_notice(self, msg: dict):
         self.mode = "notice"
@@ -244,20 +423,7 @@ class Osd(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         panel = QRectF(10, 10, self.width() - 20, self.height() - 20)
         glow = self.color if self.mode == "notice" else ACCENT if not self.muted else QColor("#d63c2c")
-        for i in range(8, 0, -1):  # soft outer glow
-            c = QColor(glow)
-            c.setAlpha(int(5 + (8 - i) * 2.2))
-            p.setPen(QPen(c, i * 1.3))
-            p.setBrush(Qt.NoBrush)
-            p.drawRoundedRect(panel, 16, 16)
-        bg = QLinearGradient(panel.topLeft(), panel.bottomLeft())
-        bg.setColorAt(0, QColor(24, 24, 24, 245))
-        bg.setColorAt(1, QColor(8, 8, 8, 245))
-        p.setBrush(bg)
-        edge = QColor(glow)
-        edge.setAlpha(170)
-        p.setPen(QPen(edge, 1.2))
-        p.drawRoundedRect(panel, 16, 16)
+        draw_panel(p, panel, glow)
 
         if self.mode == "notice":
             self._paint_notice(p, panel, glow)
@@ -468,6 +634,18 @@ DEMO_DEVICES = [
 ]
 
 
+DEMO_QUESTION = {
+    "device": "mouse", "about": "New firmware from Razer", "title": "Razer Basilisk V3 Pro",
+    "text": "Version 3.00.01 is out and this one has 2.50.03. Do you want to update it? "
+            "You will see the risks first.",
+    "buttons": [["Update...", "demo"], ["Not now", ""]]}
+
+
+DEMO_PROGRESS = {
+    "device": "mouse", "about": "Updating the mouse", "title": "Razer Basilisk V3 Pro", "percent": 0, "state": "running",
+    "text": "Do not unplug it and do not turn off the computer."}
+
+
 def main(argv=None) -> None:
     if os.environ.get("XDG_SESSION_TYPE") == "wayland" and "QT_QPA_PLATFORM" not in os.environ:
         os.environ["QT_QPA_PLATFORM"] = "xcb"  # XWayland: lets us position an overlay window
@@ -476,6 +654,7 @@ def main(argv=None) -> None:
     app.setQuitOnLastWindowClosed(False)
     load_fonts()
     osd = Osd()
+    question, progress = Question(), Progress()
     if argv and "--demo" in argv:
         steps = [10, 25, 40, 55, 70, 85, 100, 60, 30]
         for i, v in enumerate(steps):
@@ -488,7 +667,13 @@ def main(argv=None) -> None:
         end += len(stages) * 600 + 1400
         for i, msg in enumerate(DEMO_DEVICES):
             QTimer.singleShot(end + i * 2600, lambda m=msg: osd.show_device(m))
-        QTimer.singleShot(end + len(DEMO_DEVICES) * 2600 + 2600, app.quit)
+        end += len(DEMO_DEVICES) * 2600 + 2600
+        QTimer.singleShot(end, lambda: question.ask(DEMO_QUESTION))
+        for i in range(101):
+            QTimer.singleShot(end + 9000 + i * 60, lambda i=i: progress.tell(
+                {**DEMO_PROGRESS, "percent": i, **({"state": "done", "text": "It has version 3.00.01 now."} if i == 100
+                                                   else {})}))
+        QTimer.singleShot(end + 19_000, app.quit)
         sys.exit(app.exec())  # leave the socket to the display that is really running
     else:
         # While a Razer audio device is connected only RazerHub's popup is shown: the desktop's own
@@ -531,7 +716,8 @@ def main(argv=None) -> None:
             while conn.canReadLine():
                 try:
                     msg = json.loads(bytes(conn.readLine()).decode())
-                    (osd.show_device if msg.get("kind") == "device" else osd.show_notice)(msg)
+                    {"device": osd.show_device, "question": question.ask,
+                     "progress": progress.tell}.get(msg.get("kind"), osd.show_notice)(msg)
                 except (ValueError, TypeError, AttributeError):
                     pass
 
@@ -539,6 +725,13 @@ def main(argv=None) -> None:
         conn.disconnected.connect(conn.deleteLater)
 
     server.newConnection.connect(on_connection)
+
+    def answered(answer: str):
+        from .app import signal_running_instance
+
+        signal_running_instance(answer.encode())
+
+    question.answered.connect(answered)
     sys.exit(app.exec())
 
 

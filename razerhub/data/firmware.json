@@ -1,0 +1,61 @@
+{
+  "serial": 2026123002,
+  "devices": [
+    {
+      "id": "basilisk-v3-pro",
+      "name": "Razer Basilisk V3 Pro",
+      "kind": "mouse",
+      "version": "3.00.01",
+      "released": "2026-10-08",
+      "notes": "Adds support for the Razer Mouse Dock V2 Pro.",
+      "page": "https://mysupport.razer.com/app/answers/detail/a_id/6405",
+      "url": "https://dl.razerzone.com/drivers/BasiliskV3Pro/win/5689EA10AEE87273662A76C0DE14322E/BasiliskV3Pro_00AB00AA_FirmwareUpdater_v3.00.01_r1.exe",
+      "size": 4897128,
+      "sha256": "9b5195b8732cbbfb99c0c0000eeecc7e4d0fbe84343e90e0075a0f4568ded384",
+      "method": "hid-2.0",
+      "tested": true,
+      "parts": [
+        {
+          "product": "00ab",
+          "name": "Wireless dongle",
+          "dongle": true,
+          "prepare": "Plug the dongle straight into the computer.",
+          "picture": "dongle"
+        },
+        {
+          "product": "00aa",
+          "name": "Mouse",
+          "prepare": "Switch the mouse off with the switch underneath, then connect it to the computer with its USB cable.",
+          "picture": "switch-and-cable"
+        }
+      ]
+    },
+    {
+      "id": "kiyo-v2",
+      "name": "Razer Kiyo V2",
+      "kind": "webcam",
+      "version": "1.0.2.3",
+      "page": "https://mysupport.razer.com/app/answers/detail/a_id/4166",
+      "parts": [
+        {
+          "product": "0e0b",
+          "name": "Webcam"
+        }
+      ]
+    },
+    {
+      "id": "barracuda-x-chroma",
+      "name": "Razer Barracuda X Chroma",
+      "kind": "headset",
+      "version": "1.4.0",
+      "released": "2025-08-29",
+      "page": "https://mysupport.razer.com/app/answers/detail/a_id/15135",
+      "parts": [
+        {
+          "product": "0574",
+          "name": "Headset"
+        }
+      ]
+    }
+  ]
+}

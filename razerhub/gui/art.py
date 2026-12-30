@@ -436,6 +436,16 @@ DRAWINGS = {"mouse": _mouse, "keyboard": _keyboard, "headset": _headset, "webcam
             "microphone": _microphone, "speaker": _speaker, "keypad": _keypad, "accessory": _accessory}
 
 
+def draw_filling(p: QPainter, kind: str, fraction: float, color: Color = (68, 214, 44)) -> None:
+    """A device whose lights come on from the bottom up, as far as its update has got."""
+    draw = DRAWINGS.get(kind, _accessory)
+    draw(p, Lamps({}, 0.0))
+    p.save()
+    p.setClipRect(QRectF(0, 290 - 280 * max(0.0, min(1.0, fraction)), 400, 300))
+    draw(p, Lamps({zone: Light("static", color) for zone in ("main", "logo", "scroll_wheel")}, 0.0))
+    p.restore()
+
+
 class DeviceArt(QWidget):
     """A device drawing whose lights run as long as it is on screen."""
 
