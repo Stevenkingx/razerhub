@@ -419,9 +419,13 @@ class WindowTest(Quick):
         q.hide()
 
     def test_popup_answers(self):
+        from PySide6.QtCore import QEvent
+
         from razerhub.gui.osd import DEMO_QUESTION, Question
 
         q, answers = Question(), []
+        # In RazerHub it lives as long as the program. Here its buttons must be gone before it is.
+        self.addCleanup(lambda: (self.app.sendPostedEvents(None, QEvent.DeferredDelete), q.deleteLater()))
         q.answered.connect(answers.append)
         q.ask(DEMO_QUESTION)
         q.ask(DEMO_QUESTION)  # the same one twice is one
