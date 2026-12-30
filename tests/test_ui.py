@@ -131,6 +131,24 @@ class PageTest(unittest.TestCase):
         QTest.qWait(300)
         self.assertEqual(self.device.writes, [("brightness", 59)])
 
+    def test_the_page_in_view_follows_the_device(self):
+        self.page.tab_group.buttons()[1].click()  # Lighting
+        self.device.v.update(battery="81% (charging)", brightness=70)
+        self.page.live_job()()()
+        self.assertEqual((self.page.battery.level, self.row("brightness").control.value()), (81, 70))
+        self.device.v["effect"] = "static"  # also what depends on it
+        self.page.live_job()()()
+        self.assertFalse(self.row("color").isHidden())
+        self.assertEqual(self.device.writes, [])
+
+    def test_a_reading_from_before_a_change_is_not_shown(self):
+        self.page.tab_group.buttons()[1].click()
+        show = self.page.live_job()()  # read 50...
+        self.page.commit(self.device.feature("brightness"), 20)  # ...and meanwhile the user chose 20
+        if show:
+            show()
+        self.assertEqual(self.row("brightness").control.value(), 20)
+
     def test_controls_fit_the_choice(self):
         self.assertIsInstance(self.row("effect").control, EffectPicker)
         self.assertIsInstance(self.row("poll_rate").control, Segmented)

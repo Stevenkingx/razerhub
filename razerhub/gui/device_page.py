@@ -72,6 +72,7 @@ class Row(QWidget):
     """One setting: its name, its control and, where it helps, a line of explanation."""
 
     NAME_WIDTH = 150
+    shown_value = None
 
     def __init__(self, page: "DevicePage", feature: Feature):
         super().__init__()
@@ -144,15 +145,22 @@ class Row(QWidget):
     def commit(self, value):
         self.page.commit(self.f, value)
 
+    def read(self):
+        """What the device says. Not only called by the window's thread: no widgets here."""
+        return self.f.read()
+
     def refresh(self):
-        f, w = self.f, self.control
-        if f.kind == "action":
+        if self.f.kind == "action":
             return
         try:
-            v = f.read()
+            v = self.read()
         except Exception as e:
             v = None
             self.setToolTip(str(e))
+        self.show_value(v)
+
+    def show_value(self, v):
+        w, self.shown_value = self.control, v
         if v is None:
             if isinstance(w, QLabel):
                 w.setText("—")
@@ -193,11 +201,13 @@ class BandsRow(Row):
         w.changed.connect(lambda i, v: self.page.commit(self.bands[i], v))
         return w
 
-    def refresh(self):
-        try:
-            self.control.set_values([f.read() for f in self.bands])
-        except Exception as e:
-            self.setToolTip(str(e))
+    def read(self):
+        return [f.read() for f in self.bands]
+
+    def show_value(self, v):
+        self.shown_value = v
+        if v is not None:
+            self.control.set_values(v)
 
 
 class PendingPage(QWidget):
@@ -253,6 +263,7 @@ class DevicePage(QWidget):
         super().__init__()
         self.device = device
         self.rows: list[Row] = []
+        self._changes = 0  # a reading that started before the last one is old
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -458,7 +469,33 @@ class DevicePage(QWidget):
             if isinstance(r, DpiRow):
                 r.control.show_dpi(dpi)
 
+    def live_job(self):
+        """What to read again while the page is in view. It runs in another thread and returns how to show it."""
+        rows, changes = [r for r in self.rows if r.isVisible() and r.f.kind != "action"], self._changes
+
+        def read():
+            values = []
+            for r in rows:
+                try:
+                    values.append((r, r.read()))
+                except Exception:
+                    pass  # it did not answer now: keep what is shown
+            battery = battery_state(self.device)
+            return lambda: self._show_live(values, battery) if changes == self._changes else None
+        return read
+
+    def _show_live(self, values: list, battery: tuple) -> None:
+        self.battery.set_state(*battery)
+        deciding = {r.f.depends_on[0] for r in self.rows if r.f.depends_on}
+        for r, v in values:
+            if v == r.shown_value:
+                continue
+            r.show_value(v)
+            if r.f.id in deciding or "lighting" in r.f.group.lower():
+                self._changed(r.f)
+
     def _changed(self, feature: Feature | None = None):
+        self._changes += 1
         # Dependent controls (e.g. manual exposure after turning auto off, a second color only for
         # 2-color effects) are shown only when they apply, like Synapse.
         # After a single change only its group and the controls depending on it are re-read: a full

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -63,10 +63,13 @@ class DeviceTile(KeyFocus, QAbstractButton):
             self.profile.setStyleSheet(f"color: {theme.WARN};")
             return
         self.art.set_lights(read_lights(self.device))
+        self.show_state(battery_state(self.device))
+
+    def show_state(self, battery: tuple) -> None:
         active = profiles.active(self.device)
         self.profile.setText(tr("Profile {active}", active=active) if active in profiles.list_profiles(self.device) else
                              tr("No profile"))
-        self.battery.set_state(*battery_state(self.device))
+        self.battery.set_state(*battery)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -148,6 +151,15 @@ class HomePage(QScrollArea):
     def refresh(self):
         for t in self.tiles:
             t.refresh()
+
+    def live_job(self):
+        """See DevicePage.live_job."""
+        tiles = [t for t in self.tiles if not t.device.pending]
+
+        def read():
+            batteries = [(t, battery_state(t.device)) for t in tiles]
+            return lambda: [t.show_state(b) for t, b in batteries]
+        return read
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -320,6 +332,7 @@ class MainWindow(QMainWindow):
     SETTLE = 4.5  # seconds a device just plugged in may take to get its driver
     HOME, SETTINGS = "home", "settings"
 
+    view_read = Signal(int, object)  # which view it was for, how to show it; emitted from the reader's thread
     dpi_announced = Signal(int, int)  # product id, DPI; emitted from the watcher's thread
 
     def __init__(self):
@@ -332,6 +345,8 @@ class MainWindow(QMainWindow):
         self.starts_again = False
         self._live: dict[str, Device] = {}  # devices whose effects are drawn here now
         self._live_worker = ThreadPoolExecutor(max_workers=1)  # handing the LEDs back takes a moment
+        self._reader, self._reading, self._view = ThreadPoolExecutor(max_workers=1), None, 0
+        self.view_read.connect(self._show_view)
         self.pages: dict[str, DevicePage] = {}  # built when first opened
         self.current = self.HOME
         root = QWidget()
@@ -437,6 +452,7 @@ class MainWindow(QMainWindow):
         from .pages import CAMERAS
 
         CAMERAS.stop()
+        self._forget_view()
         self.stack.setCurrentWidget(self.home)
         for page in self.pages.values():
             self.stack.removeWidget(page)
@@ -503,6 +519,8 @@ class MainWindow(QMainWindow):
 
     def _stop_live(self) -> None:
         self._live_worker.shutdown(cancel_futures=True)
+        self._forget_view()
+        self._reader.shutdown(cancel_futures=True, wait=False)
         for d in self._live.values():
             self._switch_live(d, False)
         self._live = {}
@@ -569,7 +587,27 @@ class MainWindow(QMainWindow):
         wireless = tuple(self._present(d) for d in self._wireless())
         if wireless != self._wireless_state:
             self._wireless_state = wireless
-            self.rescan(force=False)
+            return self.rescan(force=False)
+        self._read_view()
+
+    def _read_view(self):
+        """Keep what is on screen true: battery, volume, or anything changed with the device's own buttons."""
+        page = self.stack.currentWidget()
+        if self._reading and not self._reading.done() or not self.isVisible() or self.isMinimized() \
+                or self.updates.busy or not hasattr(page, "live_job"):
+            return
+        self._reading = self._reader.submit(lambda job, view: self.view_read.emit(view, job()), page.live_job(),
+                                            self._view)
+
+    def _show_view(self, view: int, show) -> None:
+        if view == self._view:
+            show()
+
+    def _forget_view(self) -> None:
+        """Before devices are closed: wait for the reading under way and do not show it."""
+        self._view += 1
+        if self._reading:
+            wait([self._reading], timeout=3)
 
     def _wireless(self):
         """Every device that can be absent while its USB receiver stays plugged in (including hidden ones)."""
