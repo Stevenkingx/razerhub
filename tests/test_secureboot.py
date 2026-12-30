@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import lzma
+import os
 import struct
 import tempfile
 import unittest
@@ -13,6 +14,8 @@ from pathlib import Path
 
 from razerhub.secureboot import UBLUE_CERT_SHA1, flow, modsig, registry, system, ublue_cert
 from razerhub.secureboot.system import Check, MokKey, Module, ModuleSet, Probe
+
+os.environ["RAZERHUB_LANGUAGE"] = "en"  # the tests look for the English texts
 
 LOCAL_SHA1 = "32:70:55:6d:f6:95:d1:8c:60:eb:44:4e:78:d2:87:34:23:d9:11:5e"
 MOK_LIST = f"""[key 1]

@@ -2,6 +2,11 @@
 Type=Application
 Name=RazerHub
 Comment=RazerHub in the system tray
+Comment[es]=RazerHub en la bandeja del sistema
+Comment[pt]=RazerHub na bandeja do sistema
+Comment[fr]=RazerHub dans la zone de notification
+Comment[de]=RazerHub im Infobereich
+Comment[it]=RazerHub nell'area di notifica
 Exec=/usr/local/bin/razerhub --tray
 Icon=razerhub
 Terminal=false

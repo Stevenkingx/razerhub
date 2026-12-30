@@ -48,6 +48,7 @@ python3 -m razerhub set headset eq_preset Game
 python3 -m razerhub profile webcam save Streaming
 python3 -m razerhub osd --demo       # preview the on-screen display
 python3 -m razerhub firmware         # installed and published firmware versions
+python3 -m razerhub language es      # language of the windows and popups ("system" follows the desktop)
 python3 -m razerhub secureboot       # Secure Boot & anti-cheat assistant (status: add "status")
 ```
 
@@ -71,11 +72,23 @@ not have it.
 From the source: `./install.sh`, or build the installer with `installer/build.sh`. To run it without installing,
 compile the driver first: `make -C native` (needs a C compiler).
 
+## Languages
+
+English, Spanish, Brazilian Portuguese, French, German and Italian. The installer opens in the language of your system
+and lets you choose another one; in RazerHub it is Settings > Language. The command line speaks English.
+
+Each language is one file, [razerhub/locale](razerhub/locale), with the English text on the left and the translation on
+the right. Corrections from native speakers are welcome, above all in the firmware warnings and the Secure Boot steps.
+To change a language, edit its file and run `python3 tools/translations.py`, which finds missing texts and mistakes. To
+add one, add its name to `razerhub/i18n.py` and `installer/src/lang.rs`, then run
+`python3 tools/translations.py update <code>` to get the file with every text to translate.
+
 ## Firmware updates
 
 Once a week RazerHub downloads [a list of versions](razerhub/data/firmware.json) from this repository and compares it
 with the connected devices. Nothing about you or your devices is sent, and it can be turned off in Settings. When there
-is something newer a popup asks what to do; nothing is installed without reading the risks and agreeing.
+is something newer a popup asks what to do; nothing is installed without reading the risks and agreeing. Settings can also
+install the current version again.
 
 RazerHub does not contain Razer's firmware. It downloads Razer's own updater from Razer's server, checks that it is
 exactly the known file, takes the firmware out without running the program, and sends it to the device in the same way

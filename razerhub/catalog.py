@@ -17,9 +17,12 @@ from urllib.parse import urlencode
 
 from . import direct
 from .devices.base import RAZER_VID, Device
+from .i18n import tr
 
 USB = Path("/sys/bus/usb/devices")
 BOOTLOADER = 0x110E  # what a device calls itself while it waits for firmware
+# Wireless headsets that are a second USB device while their cable is in: product -> its dongle, name.
+ON_CABLE = {0x0573: (0x0574, "Razer Barracuda X Chroma")}
 
 
 @dataclass(frozen=True)
@@ -73,8 +76,11 @@ def plugged_in(root: Path = USB) -> list[UsbDevice]:
             name = re.sub(r"\s+", " ", _read(d / "product")) or f"Razer device {pid:04x}"
             if not name.lower().startswith("razer"):
                 name = f"Razer {name}"
+        if pid in ON_CABLE:
+            kind, name = "headset", ON_CABLE[pid][1]
         found.append(UsbDevice(d.name, pid, name, kind))
-    return found
+    here = {u.product_id for u in found}
+    return [u for u in found if u.product_id not in ON_CABLE or ON_CABLE[u.product_id][0] not in here]
 
 
 # --- what stands between a device and its settings
@@ -100,32 +106,36 @@ def _in_group(name: str) -> bool:
 
 def need(pid: int) -> Need:
     """Why a plugged-in device cannot be configured, most basic reason first."""
+    if pid in ON_CABLE:
+        return Need(tr("Plug in its dongle"),
+                    tr("RazerHub reaches this headset through its wireless dongle, also while it charges. Plug the "
+                       "dongle into the computer to change its settings."))
     if pid not in openrazer_devices():
-        return Need("Not supported yet",
-                    "RazerHub found this device but does not know how to talk to it yet. Sending its details "
-                    "helps to add it.", "report")
+        return Need(tr("Not supported yet"),
+                    tr("RazerHub found this device but does not know how to talk to it yet. Sending its details "
+                       "helps to add it."), "report")
     if direct.in_use():
         if not direct.available():
-            return Need("Driver missing",
-                        "The part of RazerHub that talks to keyboards, mice and mousepads is not here. Run RazerHub's "
-                        "installer again, or `make -C native` if you are running it from its source.")
+            return Need(tr("Driver missing"),
+                        tr("The part of RazerHub that talks to keyboards, mice and mousepads is not here. Run "
+                           "RazerHub's installer again, or `make -C native` if you are running it from its source."))
         if not _reachable(pid):
-            return Need("No access to this device",
-                        "Your user may not use this device yet. Unplug it and plug it in again. If that does not "
-                        "help, restart the computer or run RazerHub's installer again.")
-        return Need("The device does not answer",
-                    "RazerHub knows this device but could not read its settings. Unplug it and plug it in again; "
-                    "if it is wireless, turn it on. If that does not help, send us its details.", "report")
+            return Need(tr("No access to this device"),
+                        tr("Your user may not use this device yet. Unplug it and plug it in again. If that does not "
+                           "help, restart the computer or run RazerHub's installer again."))
+        return Need(tr("The device does not answer"),
+                    tr("RazerHub knows this device but could not read its settings. Unplug it and plug it in again; "
+                       "if it is wireless, turn it on. If that does not help, send us its details."), "report")
     if importlib.util.find_spec("openrazer") is None:
-        return Need("Needs OpenRazer",
-                    "OpenRazer's kernel driver is running here, but the rest of OpenRazer is not installed. Run "
-                    "RazerHub's installer again and choose OpenRazer's kernel driver, or remove that driver.")
+        return Need(tr("Needs OpenRazer"),
+                    tr("OpenRazer's kernel driver is running here, but the rest of OpenRazer is not installed. Run "
+                       "RazerHub's installer again and choose OpenRazer's kernel driver, or remove that driver."))
     if not (_in_group("plugdev") and _in_group("openrazer")):  # the second one on Arch
-        return Need("Log out to finish",
-                    "Your user has not been given access to Razer devices yet. Log out and back in.")
-    return Need("Not recognized by OpenRazer",
-                "OpenRazer knows this device but the version installed here does not offer it. Updating OpenRazer, "
-                "or unplugging the device and plugging it in again, usually helps.", "report")
+        return Need(tr("Log out to finish"),
+                    tr("Your user has not been given access to Razer devices yet. Log out and back in."))
+    return Need(tr("Not recognized by OpenRazer"),
+                tr("OpenRazer knows this device but the version installed here does not offer it. Updating "
+                   "OpenRazer, or unplugging the device and plugging it in again, usually helps."), "report")
 
 
 class PendingDevice(Device):

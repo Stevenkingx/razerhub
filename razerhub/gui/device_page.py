@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from .. import REPOSITORY, profiles
 from ..catalog import report_url
 from ..devices.base import USER_ACTION, Device, Feature
+from ..i18n import tr
 from ..notify import notify_feature
 from .art import DeviceArt, read_lights
 from .widgets import BandEditor, Battery, ColorRow, DpiStages, EffectPicker, Segmented, Slider, Switch, label
@@ -58,6 +59,15 @@ def battery_state(device: Device) -> tuple[int | None, bool]:
     return (int(digits[0]) if digits else None), "charging" in text or read("charging") == "Charging"
 
 
+def shown(value) -> str:
+    """What a device says about itself, such as "Connected" or "80% (charging)"."""
+    text = str(value)
+    if text.endswith(" (charging)"):
+        level = text.removesuffix(" (charging)")
+        return tr("{level} (charging)", level=level)
+    return tr(text)
+
+
 class Row(QWidget):
     """One setting: its name, its control and, where it helps, a line of explanation."""
 
@@ -71,12 +81,12 @@ class Row(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(5)
-        name = label("" if feature.kind == "action" else feature.label, wrap=True)
-        help_text = label(feature.help, "help", wrap=True) if feature.help else None
+        name = label("" if feature.kind == "action" else tr(feature.label), wrap=True)
+        help_text = label(tr(feature.help), "help", wrap=True) if feature.help else None
         if wide:
             if feature.kind == "choice":
                 name.setBuddy(self.control)
-            self.setAccessibleName(feature.label)
+            self.setAccessibleName(tr(feature.label))
             outer.addWidget(self.control)
             if help_text:
                 outer.addWidget(help_text)
@@ -85,7 +95,7 @@ class Row(QWidget):
         line.setSpacing(16)
         name.setFixedWidth(self.NAME_WIDTH)
         name.setBuddy(self.control)
-        self.control.setAccessibleName(feature.label)
+        self.control.setAccessibleName(tr(feature.label))
         line.addWidget(name)
         line.addWidget(self.control, 1 if isinstance(self.control, (Slider, ColorRow, QLabel)) else 0)
         if not isinstance(self.control, (Slider, ColorRow, QLabel)):
@@ -100,7 +110,7 @@ class Row(QWidget):
     def _build(self) -> QWidget:
         f = self.f
         if f.kind == "range":
-            w = Slider(f.minimum, f.maximum, f.step, f.unit)
+            w = Slider(f.minimum, f.maximum, f.step, tr(f.unit))
             w.committed.connect(self.commit)
         elif f.kind == "toggle":
             w = Switch()
@@ -108,23 +118,24 @@ class Row(QWidget):
         elif f.kind == "choice" and f.id == "effect":
             w = EffectPicker(f.options)
             w.chosen.connect(self.commit)
-        elif f.kind == "choice" and len(f.options) <= 5 and sum(map(len, f.options.values())) <= 36:
-            w = Segmented(f.options)
+        elif f.kind == "choice" and len(f.options) <= 5 and sum(len(tr(o)) + 3 for o in f.options.values()) <= 48:
+            w = Segmented({value: tr(text) for value, text in f.options.items()})
             w.chosen.connect(self.commit)
         elif f.kind == "choice":
             w = QComboBox()
             w.setMinimumWidth(200)
             for value, text in f.options.items():
-                w.addItem(text, value)
+                w.addItem(tr(text), value)
             w.activated.connect(lambda i: self.commit(w.itemData(i)))
         elif f.kind == "color":
-            w = ColorRow(f.label)
+            w = ColorRow(tr(f.label))
             w.chosen.connect(self.commit)
         elif f.kind == "action":
-            w = QPushButton(f.label)
+            w = QPushButton(tr(f.label))
             w.clicked.connect(lambda: self.commit(None))
         else:
             w = QLabel("—")
+            w.setWordWrap(True)
             w.setTextInteractionFlags(Qt.TextSelectableByMouse)
         if not f.writable and f.kind not in ("info", "action"):
             w.setEnabled(False)
@@ -155,7 +166,7 @@ class Row(QWidget):
         elif isinstance(w, QComboBox):
             w.setCurrentIndex(w.findData(v))
         elif isinstance(w, QLabel):
-            w.setText(str(v))
+            w.setText(shown(v))
         else:
             w.set_value(v)
 
@@ -213,13 +224,13 @@ class PendingPage(QWidget):
         line = QHBoxLayout()
         if device.need.action == "report":
             if REPOSITORY:
-                b = QPushButton("Report it on GitHub")
+                b = QPushButton(tr("Report it on GitHub"))
                 b.setObjectName("primary")
-                b.setToolTip("Opens the form in your browser, already filled in. You decide whether to send it.")
+                b.setToolTip(tr("Opens the form in your browser, already filled in. You decide whether to send it."))
                 b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(report_url(device, REPOSITORY))))
                 line.addWidget(b)
-            self.copy = QPushButton("Copy the device's details")
-            self.copy.setToolTip("Model, USB ID and technical description. No serial number.")
+            self.copy = QPushButton(tr("Copy the device's details"))
+            self.copy.setToolTip(tr("Model, USB ID and technical description. No serial number."))
             self.copy.clicked.connect(self._copy)
             line.addWidget(self.copy)
         line.addStretch(1)
@@ -230,8 +241,8 @@ class PendingPage(QWidget):
 
     def _copy(self):
         QApplication.clipboard().setText(self.device.report())
-        self.copy.setText("Copied")
-        QTimer.singleShot(1500, self.copy, lambda: self.copy.setText("Copy the device's details"))
+        self.copy.setText(tr("Copied"))
+        QTimer.singleShot(1500, self.copy, lambda: self.copy.setText(tr("Copy the device's details")))
 
     def _changed(self, feature=None):
         pass  # nothing to re-read
@@ -258,9 +269,9 @@ class DevicePage(QWidget):
         self.battery = Battery()
         status.addWidget(self.battery)
         if device.experimental:
-            trial = label("Experimental", "warning")
-            trial.setToolTip("Written from public notes about this model; we have not tried it on a real one. "
-                             "Please tell us how it goes.")
+            trial = label(tr("Experimental"), "warning")
+            trial.setToolTip(tr("Written from public notes about this model; we have not tried it on a real one. "
+                                "Please tell us how it goes."))
             status.addWidget(trial)
         status.addStretch(1)
         stage.addLayout(status)
@@ -300,21 +311,21 @@ class DevicePage(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 30, 0)
         bar.setSpacing(8)
-        bar.addWidget(label("Profile", "subtitle"))
+        bar.addWidget(label(tr("Profile"), "subtitle"))
         self.profile_box = QComboBox()
         self.profile_box.setMinimumWidth(170)
         self.profile_box.activated.connect(self._load_profile)
-        self.save_button = QPushButton("Save")
-        self.save_button.setToolTip("Store the current settings in this profile")
+        self.save_button = QPushButton(tr("Save"))
+        self.save_button.setToolTip(tr("Store the current settings in this profile"))
         self.save_button.clicked.connect(self._save)
         more = QToolButton()
         more.setText("⋯")
-        more.setAccessibleName("More profile actions")
+        more.setAccessibleName(tr("More profile actions"))
         more.setPopupMode(QToolButton.InstantPopup)
         more.setStyleSheet("QToolButton { border: none; padding: 5px 8px; } QToolButton::menu-indicator { image: none; }")
         menu = QMenu(more)
-        menu.addAction("Save as new profile…", self._save_as)
-        self.delete_action = menu.addAction("Delete this profile", self._delete)
+        menu.addAction(tr("Save as new profile…"), self._save_as)
+        self.delete_action = menu.addAction(tr("Delete this profile"), self._delete)
         more.setMenu(menu)
         bar.addWidget(self.profile_box)
         bar.addWidget(self.save_button)
@@ -330,7 +341,7 @@ class DevicePage(QWidget):
         index = self.tabs.addWidget(scroll)
         b = QToolButton()
         b.setObjectName("tab")
-        b.setText(title)
+        b.setText(tr(title))
         b.setCheckable(True)
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(lambda: self.tabs.setCurrentIndex(index))
@@ -348,7 +359,7 @@ class DevicePage(QWidget):
         plan = [(title, list(names)) for title, names in TABS.get(self.device.kind, [])]
         known = {n for _, names in plan for n in names}
         if rest := [g for g in groups if g not in known]:
-            plan.append(("More", rest))
+            plan.append((tr("More"), rest))
         for title, names in plan:
             content = QWidget()
             lay = QVBoxLayout(content)
@@ -364,8 +375,8 @@ class DevicePage(QWidget):
                 elif name in groups:
                     if filled:
                         lay.addSpacing(16)
-                    if filled or name not in (title, "Chroma lighting"):
-                        lay.addWidget(label(TITLES.get(name, name), "section"))
+                    if filled or name not in (title, tr("Chroma lighting")):
+                        lay.addWidget(label(tr(TITLES.get(name, name)), "section"))
                     for row in self._rows(groups[name]):
                         self.rows.append(row)
                         lay.addWidget(row)
@@ -375,7 +386,7 @@ class DevicePage(QWidget):
                 self._add_tab(title, content)
             else:
                 content.deleteLater()
-        self._add_tab("About", self._about(status))
+        self._add_tab(tr("About"), self._about(status))
 
     def _rows(self, features: list[Feature]) -> list[Row]:
         if any(f.id == "effect" for f in features):
@@ -412,7 +423,7 @@ class DevicePage(QWidget):
         form.setHorizontalSpacing(16)
         form.setVerticalSpacing(12)
         for k, v in self.device.info().items():
-            name = label("Driver" if k == "Backend" else k, wrap=True)
+            name = label(tr("Driver" if k == "Backend" else k), wrap=True)
             name.setFixedWidth(Row.NAME_WIDTH)
             value = label(str(v), "subtitle", wrap=True)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -428,7 +439,8 @@ class DevicePage(QWidget):
         try:
             feature.set(value)
         except Exception as e:
-            QMessageBox.warning(self, "RazerHub", f"Could not apply '{feature.label}':\n{e}")
+            name, reason = tr(feature.label), tr(str(e))
+            QMessageBox.warning(self, "RazerHub", tr("Could not apply '{name}':\n{reason}", name=name, reason=reason))
         else:
             notify_feature(self.device, feature)
         finally:
@@ -493,7 +505,7 @@ class DevicePage(QWidget):
     def _reload_profiles(self):
         self.profile_box.clear()
         names = profiles.list_profiles(self.device)
-        self.profile_box.addItem("None", None)
+        self.profile_box.addItem(tr("No profile"), None)
         for p in names:
             self.profile_box.addItem(p, p)
         act = profiles.active(self.device)
@@ -503,8 +515,8 @@ class DevicePage(QWidget):
     def _store(self, name: str):
         profiles.save(self.device, name)
         self._reload_profiles()
-        self.save_button.setText("Saved")
-        QTimer.singleShot(1500, self.save_button, lambda: self.save_button.setText("Save"))
+        self.save_button.setText(tr("Saved"))
+        QTimer.singleShot(1500, self.save_button, lambda: self.save_button.setText(tr("Save")))
 
     def _save(self):
         name = self.profile_box.currentData()
@@ -512,18 +524,21 @@ class DevicePage(QWidget):
 
     def _save_as(self):
         names = profiles.list_profiles(self.device)
-        name, ok = QInputDialog.getText(self, "Save as new profile", "Profile name:",
-                                        text="Default" if not names else f"Profile {len(names) + 1}")
+        name, ok = QInputDialog.getText(self, tr("Save as new profile"), tr("Profile name:"),
+                                        text=tr("Default") if not names else tr("Profile {n}",
+                                                                                n=len(names) + 1))
         name = name.strip().replace("/", "-")
         if not ok or not name:
             return
-        if name in names and QMessageBox.question(self, "RazerHub", f"Replace the profile '{name}'?") != QMessageBox.Yes:
+        if name in names and QMessageBox.question(self, "RazerHub", tr("Replace the profile '{name}'?",
+                                                                       name=name)) != QMessageBox.Yes:
             return
         self._store(name)
 
     def _delete(self):
         name = self.profile_box.currentData()
-        if name and QMessageBox.question(self, "RazerHub", f"Delete the profile '{name}'?") == QMessageBox.Yes:
+        if name and QMessageBox.question(self, "RazerHub", tr("Delete the profile '{name}'?",
+                                                              name=name)) == QMessageBox.Yes:
             profiles.delete(self.device, name)
             self._reload_profiles()
 
@@ -535,4 +550,4 @@ class DevicePage(QWidget):
         errors = profiles.load(self.device, name)
         self._changed()
         if errors:
-            QMessageBox.warning(self, "RazerHub", "Some settings were not applied:\n" + "\n".join(errors))
+            QMessageBox.warning(self, "RazerHub", tr("Some settings were not applied:\n") + "\n".join(errors))

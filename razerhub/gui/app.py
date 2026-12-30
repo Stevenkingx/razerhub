@@ -1,6 +1,7 @@
 """RazerHub's window: a rail with the connected devices, the home screen and one page per device."""
 from __future__ import annotations
 
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -9,16 +10,17 @@ from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
-    QAbstractButton, QApplication, QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QPushButton,
-    QScrollArea, QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QAbstractButton, QApplication, QButtonGroup, QComboBox, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+    QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
-from .. import catalog, profiles
+from .. import catalog, i18n, profiles
 from ..devices.base import Device
 from ..dpi import DpiWatcher
+from ..i18n import tr
 from ..notify import notify_device
 from ..registry import discover_all
-from . import theme
+from . import qt_texts, theme
 from .art import DeviceArt, icon, read_lights
 from .device_page import DevicePage, PendingPage, battery_state
 from .firmware import FirmwareWindow, Updates, installed_text
@@ -62,7 +64,8 @@ class DeviceTile(KeyFocus, QAbstractButton):
             return
         self.art.set_lights(read_lights(self.device))
         active = profiles.active(self.device)
-        self.profile.setText(f"Profile {active}" if active in profiles.list_profiles(self.device) else "No profile")
+        self.profile.setText(tr("Profile {active}", active=active) if active in profiles.list_profiles(self.device) else
+                             tr("No profile"))
         self.battery.set_state(*battery_state(self.device))
 
     def paintEvent(self, _):
@@ -99,12 +102,12 @@ class HomePage(QScrollArea):
         top = QHBoxLayout()
         self.heading = label("", "title")
         top.addWidget(self.heading, 1)
-        scan = QPushButton("Scan again")
+        scan = QPushButton(tr("Scan again"))
         scan.setIcon(icon("refresh", theme.TEXT, 18))
         scan.clicked.connect(self.scan)
         top.addWidget(scan)
         lay.addLayout(top)
-        self.empty = label("Plug in a Razer device or switch it on; it appears here by itself.", "subtitle", wrap=True)
+        self.empty = label(tr("Plug in a Razer device or switch it on; it appears here by itself."), "subtitle", wrap=True)
         lay.addWidget(self.empty)
         self.grid = QGridLayout()
         self.grid.setSpacing(16)
@@ -121,7 +124,7 @@ class HomePage(QScrollArea):
         self.tiles = [DeviceTile(d) for d in devices]
         for t in self.tiles:
             t.clicked.connect(lambda _=False, k=t.device.key: self.open_device.emit(k))
-        self.heading.setText("Your devices" if devices else "No Razer devices found")
+        self.heading.setText(tr("Your devices") if devices else tr("No Razer devices found"))
         self.empty.setVisible(not devices)
         self._columns = 0
         self._arrange()
@@ -154,7 +157,7 @@ class HomePage(QScrollArea):
 class SettingsPage(QScrollArea):
     """What applies to every device. The tray menu offers the same switches."""
 
-    IDLE_CHOICES = {0: "Never", 1: "1 min", 5: "5 min", 10: "10 min", 15: "15 min"}
+    IDLE_CHOICES = {0: tr("Never"), 1: tr("1 min"), 5: tr("5 min"), 10: tr("10 min"), 15: tr("15 min")}
 
     def __init__(self, window: "MainWindow"):
         super().__init__()
@@ -164,40 +167,54 @@ class SettingsPage(QScrollArea):
         lay = QVBoxLayout(body)
         lay.setContentsMargins(34, 26, 34, 34)
         lay.setSpacing(16)
-        lay.addWidget(label("Settings", "title"))
+        lay.addWidget(label(tr("Settings"), "title"))
         lay.addSpacing(4)
-        lay.addWidget(label("On-screen display", "section"))
-        self.osd = self._switch(lay, "Show changes on screen",
-                                "A popup for volume, microphone mute, profiles and lighting. While it is on, "
-                                "the desktop's own volume popup stays hidden.", self._set_osd)
-        self.dpi = self._switch(lay, "Show the DPI when I press the mouse's DPI button", "",
+        lay.addWidget(label(tr("Language"), "section"))
+        line = QHBoxLayout()
+        line.addWidget(label(tr("RazerHub starts again to change it."), "help", wrap=True), 1)
+        self.language = QComboBox()
+        system = i18n.NAMES[i18n.system_language()]
+        self.language.addItem(tr("Same as the system ({language})", language=system), "")
+        for code, name in i18n.available().items():
+            self.language.addItem(name, code)
+        self.language.setAccessibleName(tr("Language"))
+        self.language.activated.connect(self._set_language)
+        line.addWidget(self.language, 0, Qt.AlignTop)
+        lay.addLayout(line)
+        lay.addSpacing(12)
+        lay.addWidget(label(tr("On-screen display"), "section"))
+        self.osd = self._switch(lay, tr("Show changes on screen"),
+                                tr("A popup for volume, microphone mute, profiles and lighting. While it is on, the "
+                                   "desktop's own volume popup stays hidden."), self._set_osd)
+        self.dpi = self._switch(lay, tr("Show the DPI when I press the mouse's DPI button"), "",
                                 lambda on: profiles.set_setting("dpi_osd", on))
-        self.connected = self._switch(lay, "Show a device when I connect it", "",
+        self.connected = self._switch(lay, tr("Show a device when I connect it"), "",
                                       lambda on: profiles.set_setting("device_osd", on))
         lay.addSpacing(12)
-        lay.addWidget(label("Lighting", "section"))
-        self.live = self._switch(lay, "Show the exact colors of my devices",
-                                 "While this window is open, RazerHub draws animated effects itself, so the pictures "
-                                 "and the devices match. Close it and each device animates on its own again.",
+        lay.addWidget(label(tr("Lighting"), "section"))
+        self.live = self._switch(lay, tr("Show the exact colors of my devices"),
+                                 tr("While this window is open, RazerHub draws animated effects itself, so the "
+                                    "pictures and the devices match. Close it and each device animates on its own "
+                                    "again."),
                                  self._set_live)
         idle = QHBoxLayout()
-        idle.addWidget(label("Switch off when I'm away"), 1)
+        idle.addWidget(label(tr("Switch off when I'm away")), 1)
         self.idle = Segmented(self.IDLE_CHOICES)
         self.idle.chosen.connect(lambda v: profiles.set_setting("lights_off_idle", v))
         idle.addWidget(self.idle)
         lay.addLayout(idle)
-        self.lock = self._switch(lay, "Switch off when the screen locks", "",
+        self.lock = self._switch(lay, tr("Switch off when the screen locks"), "",
                                  lambda on: profiles.set_setting("lights_off_lock", on))
         lay.addSpacing(12)
-        lay.addWidget(label("Firmware updates", "section"))
-        self.firmware = self._switch(lay, "Look for new firmware once a week",
-                                     "Downloads a list of versions from RazerHub's page on GitHub; nothing about you or "
-                                     "your devices is sent. RazerHub asks before it updates anything.",
+        lay.addWidget(label(tr("Firmware updates"), "section"))
+        self.firmware = self._switch(lay, tr("Look for new firmware once a week"),
+                                     tr("Downloads a list of versions from RazerHub's page on GitHub; nothing about "
+                                        "you or your devices is sent. RazerHub asks before it updates anything."),
                                      lambda on: profiles.set_setting("firmware_check", on))
         line = QHBoxLayout()
         self.firmware_text = label("", "help", wrap=True)
         line.addWidget(self.firmware_text, 1)
-        self.firmware_look = QPushButton("Look now")
+        self.firmware_look = QPushButton(tr("Look now"))
         self.firmware_look.clicked.connect(self._look_for_firmware)
         line.addWidget(self.firmware_look, 0, Qt.AlignTop)
         lay.addLayout(line)
@@ -205,11 +222,12 @@ class SettingsPage(QScrollArea):
         lay.addLayout(self.firmware_offers)
         window.updates.checked.connect(self._firmware_checked)
         lay.addSpacing(12)
-        lay.addWidget(label("Secure Boot and anti-cheat", "section"))
+        lay.addWidget(label(tr("Secure Boot and anti-cheat"), "section"))
         secure = QHBoxLayout()
-        secure.addWidget(label("Signed OpenRazer and NVIDIA drivers, for Secure Boot and games with Easy Anti-Cheat.",
+        secure.addWidget(label(tr("Signed OpenRazer and NVIDIA drivers, for Secure Boot and games with Easy "
+                                  "Anti-Cheat."),
                                "help", wrap=True), 1)
-        open_secure = QPushButton("Open the assistant")
+        open_secure = QPushButton(tr("Open the assistant"))
         open_secure.clicked.connect(window.open_secureboot)
         secure.addWidget(open_secure)
         lay.addLayout(secure)
@@ -235,7 +253,7 @@ class SettingsPage(QScrollArea):
     def _look_for_firmware(self):
         if self.window_.updates.check(asked=True):
             self.firmware_look.setEnabled(False)
-            self.firmware_text.setText("Looking...")
+            self.firmware_text.setText(tr("Looking..."))
 
     def _firmware_checked(self, offers: list, online: bool):
         from .secureboot import clear
@@ -243,16 +261,34 @@ class SettingsPage(QScrollArea):
         self.firmware_look.setEnabled(True)
         clear(self.firmware_offers)
         self.firmware_text.setText(
-            "The list could not be downloaded, so this may be out of date." if not online
-            else "" if offers else "No newer firmware is known for the devices that are connected.")
-        for o in offers:
-            line = QHBoxLayout()
-            line.addWidget(label(f"{o.entry.name}: {installed_text(o.installed)} installed, {o.entry.version} "
-                                 "available"), 1)
-            b = QPushButton("Update..." if o.entry.installable else "Details")
+            tr("The list could not be downloaded, so this may be out of date.") if not online
+            else "" if offers else tr("No newer firmware is known for the devices that are connected."))
+        for o in [*offers, *self.window_.updates.current]:
+            line, now = QHBoxLayout(), installed_text(o.installed)
+            behind = o in offers
+            line.addWidget(label(tr("{name}: {now} installed, {version} available", name=o.entry.name, now=now,
+                                    version=o.entry.version) if behind
+                                 else tr("{name}: {now}, up to date", name=o.entry.name, now=now)), 1)
+            b = QPushButton(tr("Install again...") if not behind else tr("Update...") if o.entry.installable
+                            else tr("Details"))
             b.clicked.connect(lambda _=False, i=o.entry.id: self.window_.updates.open(i))
             line.addWidget(b)
             self.firmware_offers.addLayout(line)
+
+    def _set_language(self, _index: int):
+        from .secureboot import busy as assistant_busy
+
+        before = i18n.language()
+        if self.window_.updates.busy or assistant_busy():  # not in the middle of something that must not stop
+            self._show_language()
+            return self.window_.updates.show_busy() if self.window_.updates.busy else self.window_.open_secureboot()
+        profiles.set_setting("language", self.language.currentData())
+        i18n.language.cache_clear()
+        if i18n.language() != before:
+            self.window_.restart()
+
+    def _show_language(self):
+        self.language.setCurrentIndex(max(0, self.language.findData(profiles.setting("language", "") or "")))
 
     def _set_live(self, on: bool):
         profiles.set_setting("live_colors", on)
@@ -266,6 +302,7 @@ class SettingsPage(QScrollArea):
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._show_language()
         self.live.setChecked(bool(profiles.setting("live_colors", True)))
         self.osd.setChecked(bool(profiles.setting("volume_osd", True)))
         self.dpi.setChecked(bool(profiles.setting("dpi_osd", True)))
@@ -292,6 +329,7 @@ class MainWindow(QMainWindow):
         self.resize(1220, 780)
         self.devices: list[Device] = []
         self._watching = False
+        self.starts_again = False
         self._live: dict[str, Device] = {}  # devices whose effects are drawn here now
         self._live_worker = ThreadPoolExecutor(max_workers=1)  # handing the LEDs back takes a moment
         self.pages: dict[str, DevicePage] = {}  # built when first opened
@@ -344,16 +382,16 @@ class MainWindow(QMainWindow):
         lay.addSpacing(12)
         self.rail_group = QButtonGroup(self)
         self.rail_buttons: dict[str, RailButton] = {}
-        self._rail_button(lay, self.HOME, "home", "Your devices")
+        self._rail_button(lay, self.HOME, "home", tr("Your devices"))
         self.rail_devices = QVBoxLayout()
         self.rail_devices.setSpacing(2)
         lay.addLayout(self.rail_devices)
         lay.addStretch(1)
-        secure = RailButton("shield", "Secure Boot and anti-cheat")
+        secure = RailButton("shield", tr("Secure Boot and anti-cheat"))
         secure.setCheckable(False)
         secure.clicked.connect(self.open_secureboot)
         lay.addWidget(secure)
-        self._rail_button(lay, self.SETTINGS, "settings", "Settings")
+        self._rail_button(lay, self.SETTINGS, "settings", tr("Settings"))
         return rail
 
     def _rail_button(self, lay, key: str, icon_name: str, text: str) -> None:
@@ -581,6 +619,11 @@ class MainWindow(QMainWindow):
             d.close()
         QApplication.quit()
 
+    def restart(self):
+        """Start again, with the settings in view: the texts are made when the program starts."""
+        self.starts_again = True
+        self.quit_app()
+
     def closeEvent(self, e):
         if getattr(self, "tray", None) is not None and self.tray.isVisible():
             e.ignore()  # keep running in the system tray
@@ -624,6 +667,7 @@ def main(tray: bool = False):
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)
     theme.apply(app)
+    qt_texts.install(app)
     w = MainWindow()
     w.tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
@@ -631,6 +675,8 @@ def main(tray: bool = False):
         w.tray.show()
     if not tray or w.tray is None:
         w.show()
+    if os.environ.pop("RAZERHUB_PAGE", "") == MainWindow.SETTINGS:
+        w.open(MainWindow.SETTINGS)
 
     QLocalServer.removeServer(SOCKET_NAME)
     server = QLocalServer(app)
@@ -657,7 +703,11 @@ def main(tray: bool = False):
     server.listen(SOCKET_NAME)
     if w.tray is None:
         app.setQuitOnLastWindowClosed(True)
-    sys.exit(app.exec())
+    code = app.exec()
+    if w.starts_again:
+        os.environ["RAZERHUB_PAGE"] = MainWindow.SETTINGS
+        os.execv(sys.executable, [sys.executable, "-m", "razerhub"])
+    sys.exit(code)
 
 
 if __name__ == "__main__":

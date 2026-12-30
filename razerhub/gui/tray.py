@@ -15,6 +15,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from .. import profiles
+from ..i18n import tr
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
@@ -167,13 +168,13 @@ class Tray(QSystemTrayIcon):
     def _build_menu(self):
         m = self.menu
         m.clear()
-        m.addAction(QAction(app_icon(), "Open RazerHub", m, triggered=self.show_window))
+        m.addAction(QAction(app_icon(), tr("Open RazerHub"), m, triggered=self.show_window))
         m.addSeparator()
         for d in self.window.devices:
             names = profiles.list_profiles(d)
             sub = m.addMenu(d.name)
             if not names:
-                sub.addAction("No saved profiles").setEnabled(False)
+                sub.addAction(tr("No saved profiles")).setEnabled(False)
             act = profiles.active(d)
             for n in names:
                 a = sub.addAction(n)
@@ -181,28 +182,29 @@ class Tray(QSystemTrayIcon):
                 a.setChecked(n == act)
                 a.triggered.connect(lambda _=False, dev=d, name=n: self._apply(dev, name))
         m.addSeparator()
-        m.addAction("Re-apply active profiles", self.apply_all)
-        m.addAction("Scan for devices", lambda: self.window.rescan())
-        osd = m.addAction("On-screen display")
+        m.addAction(tr("Re-apply active profiles"), self.apply_all)
+        m.addAction(tr("Scan for devices"), lambda: self.window.rescan())
+        osd = m.addAction(tr("On-screen display"))
         osd.setCheckable(True)
         osd.setChecked(bool(profiles.setting("volume_osd", True)))
         osd.toggled.connect(self.toggle_osd)
-        lights = m.addMenu("Switch off lighting")
+        lights = m.addMenu(tr("Switch off lighting"))
         cur = int(profiles.setting("lights_off_idle", 0) or 0)
-        for minutes, label in ((0, "Never when idle"), (1, "After 1 minute idle"), (5, "After 5 minutes idle"),
-                               (10, "After 10 minutes idle"), (15, "After 15 minutes idle")):
+        for minutes, label in ((0, tr("Never when idle")), (1, tr("After 1 minute idle")), (5, tr("After 5 minutes "
+                                                                                                  "idle")),
+                               (10, tr("After 10 minutes idle")), (15, tr("After 15 minutes idle"))):
             a = lights.addAction(label)
             a.setCheckable(True)
             a.setChecked(minutes == cur)
             a.triggered.connect(lambda _=False, v=minutes: profiles.set_setting("lights_off_idle", v))
         lights.addSeparator()
-        lock = lights.addAction("When the screen locks")
+        lock = lights.addAction(tr("When the screen locks"))
         lock.setCheckable(True)
         lock.setChecked(bool(profiles.setting("lights_off_lock", True)))
         lock.toggled.connect(lambda v: profiles.set_setting("lights_off_lock", v))
-        m.addAction("Secure Boot && anti-cheat…", self.window.open_secureboot)
+        m.addAction(tr("Secure Boot && anti-cheat…"), self.window.open_secureboot)
         m.addSeparator()
-        m.addAction("Quit", self.window.quit_app)
+        m.addAction(tr("Quit"), self.window.quit_app)
 
     def _apply(self, device, name):
         profiles.load(device, name)  # the OSD shows the confirmation

@@ -2,7 +2,17 @@
 Type=Application
 Name=RazerHub
 GenericName=Razer Hardware Settings
+GenericName[es]=Ajustes de hardware Razer
+GenericName[pt]=Configurações de hardware Razer
+GenericName[fr]=Réglages du matériel Razer
+GenericName[de]=Einstellungen für Razer-Hardware
+GenericName[it]=Impostazioni hardware Razer
 Comment=Configure Razer webcams, headsets, keyboards and mice
+Comment[es]=Configura cámaras, auriculares, teclados y ratones de Razer
+Comment[pt]=Configure webcams, headsets, teclados e mouses da Razer
+Comment[fr]=Configurer les webcams, casques, claviers et souris Razer
+Comment[de]=Razer-Webcams, Headsets, Tastaturen und Mäuse einstellen
+Comment[it]=Configura webcam, cuffie, tastiere e mouse Razer
 Exec=/usr/local/bin/razerhub
 Icon=razerhub
 Terminal=false

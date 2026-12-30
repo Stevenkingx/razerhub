@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from ..i18n import tr
 from . import modsig, ublue_cert
 from .system import KMODS, arch_tag, module_field
 
@@ -81,7 +82,7 @@ class Image:
                 return None
             raise RegistryError(f"ghcr.io answered {e.code} for {self.repo}:{tag}") from e
         except (OSError, ValueError, KeyError) as e:
-            raise RegistryError(f"could not reach ghcr.io ({e})") from e
+            raise RegistryError(tr("could not reach ghcr.io ({reason})", reason=e)) from e
         if "manifests" in m:   # multi-arch index
             want = OCI_ARCH.get(arch_tag(), arch_tag())
             digest = next((x["digest"] for x in m["manifests"]
@@ -125,11 +126,11 @@ class Image:
             except RegistryError:
                 raise
             except (OSError, tarfile.TarError, EOFError) as e:
-                raise RegistryError(f"download of {self.repo} failed ({e})") from e
+                raise RegistryError(tr("download of {name} failed ({reason})", name=self.repo, reason=e)) from e
             if "sha256:" + reader.sha256.hexdigest() != layer["digest"]:
                 if found:
                     found.unlink(missing_ok=True)
-                raise RegistryError(f"{self.repo}: the download does not match its checksum")
+                raise RegistryError(tr("{name}: the download does not match its checksum", name=self.repo))
             done += layer.get("size", 0)
         if found is None:
             raise RegistryError(f"{self.repo} does not contain {rpm_name}")

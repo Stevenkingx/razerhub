@@ -5,7 +5,7 @@ import math
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton, QButtonGroup, QCheckBox, QColorDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
     QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from .. import profiles
 from ..dpi import HELD, MAX_STAGES
+from ..i18n import tr
 from .art import Light, draw_icon, effect_strip, light_name
 from .theme import ACCENT, BLACK, LINE, MUTED, RAISED, TEXT, display_font
 
@@ -202,6 +203,14 @@ class Segmented(QFrame):
             self.buttons[value] = b
             lay.addWidget(b)
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        for b in self.buttons.values():  # the chosen one is bold, and may be any of them
+            b.ensurePolished()
+            bold = QFont(b.font())
+            bold.setWeight(QFont.DemiBold)
+            b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(b.text()) + 24)
+
     def set_value(self, v):
         if v in self.buttons:
             self.buttons[v].setChecked(True)
@@ -217,13 +226,14 @@ class EffectTile(KeyFocus, QAbstractButton):
 
     def __init__(self, label: str, software: bool):
         super().__init__()
-        self.setText(label.replace(" (RazerHub)", "").replace(" cycling", ""))
+        self.setText(tr(label.replace(" (RazerHub)", "").replace(" cycling", "")))
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(58)
         self.setMinimumWidth(112)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.effect = light_name(label)
+        self.two = "2 colors" in label or self.effect == "audio"
         self.colors = ((68, 214, 44), (0, 120, 255))
         self.software = software
         self.timer = QTimer(self, interval=50, timeout=self.update)
@@ -269,10 +279,20 @@ class EffectTile(KeyFocus, QAbstractButton):
         f = p.font()
         f.setPointSizeF(9)
         p.setFont(f)
-        text = p.fontMetrics().elidedText(self.text(), Qt.ElideRight, int(r.width() - (34 if self.software else 20)))
-        p.drawText(r.adjusted(10, 7, -10, 0), Qt.AlignLeft | Qt.AlignTop, text)
-        two = "2 colors" in self.text() or self.effect == "audio"
-        light = Light(self.effect, self.colors[0], self.colors[1] if two else None)
+        text, room = self.text(), int(r.width() - (34 if self.software else 20))
+        if p.fontMetrics().horizontalAdvance(text) > room and text.endswith(")"):  # "Breathing" over "2 colors"
+            text, _, variant = text.removesuffix(")").rpartition(" (")
+            f.setPointSizeF(7.5)
+            p.setFont(f)
+            p.setPen(QColor(MUTED))
+            p.drawText(r.adjusted(10, 23, -10, 0), Qt.AlignLeft | Qt.AlignTop,
+                       p.fontMetrics().elidedText(variant, Qt.ElideRight, int(r.width() - 20)))
+            f.setPointSizeF(9)
+            p.setFont(f)
+            p.setPen(QColor(TEXT))
+        p.drawText(r.adjusted(10, 7, -10, 0), Qt.AlignLeft | Qt.AlignTop,
+                   p.fontMetrics().elidedText(text, Qt.ElideRight, room))
+        light = Light(self.effect, self.colors[0], self.colors[1] if self.two else None)
         t = time.monotonic() if self.timer.isActive() else 9.0
         effect_strip(p, QRectF(r.left() + 10, r.bottom() - 17, r.width() - 20, 8), light, t)
 
@@ -361,7 +381,9 @@ class ColorRow(QWidget):
         self.own = Swatch(self.current)
         self.own.clicked.connect(lambda: self._choose(self.own.color))
         lay.addWidget(self.own)
-        more = QPushButton("More colors…")
+        more = QPushButton(tr("More…"))
+        more.setToolTip(tr("More colors…"))
+        more.setAccessibleName(tr("More colors…"))
         more.clicked.connect(self._more)
         lay.addSpacing(6)
         lay.addWidget(more)
@@ -531,7 +553,7 @@ class DpiStage(KeyFocus, QAbstractButton):
         f.setPointSizeF(9)
         p.setFont(f)
         p.setPen(QColor(BLACK if on else MUTED))
-        p.drawText(r.adjusted(0, 36, 0, -6), Qt.AlignCenter, "in use" if on else "DPI")
+        p.drawText(r.adjusted(0, 36, 0, -6), Qt.AlignCenter, tr("in use") if on else "DPI")
 
 
 class DpiStages(QWidget):
@@ -553,9 +575,9 @@ class DpiStages(QWidget):
         self.slider = _DpiSlider(maximum)
         self.slider.committed.connect(self._set_current)
         line.addWidget(self.slider, 1)
-        self.add = QPushButton("Add stage")
+        self.add = QPushButton(tr("Add stage"))
         self.add.clicked.connect(self._add)
-        self.remove = QPushButton("Remove this stage")
+        self.remove = QPushButton(tr("Remove this stage"))
         self.remove.clicked.connect(self._remove)
         lay.addLayout(line)
         buttons = QHBoxLayout()
@@ -563,8 +585,8 @@ class DpiStages(QWidget):
         buttons.addWidget(self.remove)
         buttons.addStretch(1)
         lay.addLayout(buttons)
-        self.note = label(f"The mouse holds {HELD} stages. RazerHub hands it the others as you press the button, "
-                          "so keep it running; in the tray is enough.", "help", wrap=True)
+        self.note = label(tr("The mouse holds {number} stages. RazerHub hands it the others as you press the button, "
+                             "so keep it running; in the tray is enough.", number=HELD), "help", wrap=True)
         lay.addWidget(self.note)
 
     def set_value(self, value):
@@ -690,7 +712,8 @@ class Battery(QWidget):
         self.setVisible(level is not None)
         if level is not None:
             self.setFixedWidth(38 + QFontMetrics(display_font(11)).horizontalAdvance(f"{level}%"))
-            self.setToolTip(f"Battery {level}%" + (", charging" if charging else ""))
+            self.setToolTip(tr("Battery {level}%, charging", level=level) if charging else
+                            tr("Battery {level}%", level=level))
         self.update()
 
     def paintEvent(self, _):

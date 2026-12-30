@@ -14,6 +14,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..i18n import tr
 from . import UBLUE_CERT, UBLUE_CERT_SHA1, UBLUE_SIGNER, modsig, ublue_cert
 
 ROOT_STATE = Path("/var/lib/razerhub/secureboot/state.json")
@@ -99,17 +100,17 @@ def classify_key(key: MokKey) -> MokKey:
     if key.sha1 in TRUSTED_KEYS:
         key.trust, key.origin = "trusted", TRUSTED_KEYS[key.sha1]
     elif any(name in key.subject for name in NAMED_KEYS):
-        key.trust, key.origin = "named", "a distribution key (recognised by name only)"
+        key.trust, key.origin = "named", tr("a distribution key (recognised by name only)")
     elif "akmods@" in key.subject:
-        key.origin = "created on this computer by akmods, to sign drivers built here"
+        key.origin = tr("created on this computer by akmods, to sign drivers built here")
     elif "DKMS" in key.subject:
-        key.origin = "created on this computer by DKMS, to sign drivers built here"
+        key.origin = tr("created on this computer by DKMS, to sign drivers built here")
     elif "ventoy" in key.subject.lower():
-        key.origin = "installed by a Ventoy USB stick"
+        key.origin = tr("installed by a Ventoy USB stick")
     elif re.search(r"virtualbox|vbox", key.subject, re.I):
-        key.origin = "created for VirtualBox's drivers"
+        key.origin = tr("created for VirtualBox's drivers")
     else:
-        key.origin = "unknown origin"
+        key.origin = tr("unknown origin")
     return key
 
 
@@ -200,9 +201,9 @@ def module_set(set_id: str, kernel: str, dkms: dict[str, list[str]], cert: bytes
         s.wanted = Path("/sys/module/nvidia").exists() or bool((s.modules or s.builder) and nvidia_card())
         if s.wanted and not s.signed:
             if s.builder == "dkms":
-                s.blocker = "the NVIDIA driver was built with DKMS; only RPM Fusion's akmod-nvidia is supported"
+                s.blocker = tr("the NVIDIA driver was built with DKMS; only RPM Fusion's akmod-nvidia is supported")
             elif not s.builder:
-                s.blocker = "the NVIDIA driver was not installed from RPM Fusion (akmod-nvidia)"
+                s.blocker = tr("the NVIDIA driver was not installed from RPM Fusion (akmod-nvidia)")
     return s
 
 
@@ -268,17 +269,19 @@ def checks() -> list[Check]:
     ask_intel = not iommu and "GenuineIntel" in read("/proc/cpuinfo") and "intel_iommu=on" not in cmdline.split()
     sb = secure_boot_enabled()
     return [
-        Check("secure_boot", "Secure Boot", sb, "enabled" if sb else "disabled in the firmware settings", "firmware"),
-        Check("tpm", "TPM 2.0", read("/sys/class/tpm/tpm0/tpm_version_major") == "2",
-              "" if Path("/sys/class/tpm/tpm0").exists() else "no TPM found: enable fTPM / PTT in the firmware settings",
+        Check("secure_boot", tr("Secure Boot"), sb, tr("enabled") if sb else
+              tr("disabled in the firmware settings"), "firmware"),
+        Check("tpm", tr("TPM 2.0"), read("/sys/class/tpm/tpm0/tpm_version_major") == "2",
+              "" if Path("/sys/class/tpm/tpm0").exists() else tr("no TPM found: enable fTPM / PTT in the firmware "
+                                                                 "settings"),
               "firmware"),
-        Check("lockdown", "Kernel lockdown", "[integrity]" in lockdown or "[confidentiality]" in lockdown,
-              lockdown or "not available", "kernel"),
-        Check("kexec", "kexec disabled", read("/proc/sys/kernel/kexec_load_disabled") == "1", "", "kernel"),
-        Check("iommu", "IOMMU on, passthrough off", iommu and passthrough_off(cmdline),
-              "" if iommu or ask_intel else "no IOMMU: enable AMD-Vi / VT-d in the firmware settings",
+        Check("lockdown", tr("Kernel lockdown"), "[integrity]" in lockdown or "[confidentiality]" in lockdown,
+              lockdown or tr("not available"), "kernel"),
+        Check("kexec", tr("kexec disabled"), read("/proc/sys/kernel/kexec_load_disabled") == "1", "", "kernel"),
+        Check("iommu", tr("IOMMU on, passthrough off"), iommu and passthrough_off(cmdline),
+              "" if iommu or ask_intel else tr("no IOMMU: enable AMD-Vi / VT-d in the firmware settings"),
               "kernel" if iommu or ask_intel else "firmware"),
-        Check("bpf_lsm", "BPF security module", "bpf" in lsm, ",".join(lsm), ""),
+        Check("bpf_lsm", tr("BPF security module"), "bpf" in lsm, ",".join(lsm), ""),
     ]
 
 
@@ -351,7 +354,7 @@ def merge_holds(dnf_conf: str, packages: list[str]) -> str:
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
     own = [i for i in range(start + 1, end) if _EXCLUDE_LINE.match(lines[i])]
     if len(own) > 1 or (own and own[0] + 1 < end and lines[own[0] + 1][:1] in (" ", "\t")):
-        raise ValueError("dnf.conf has an exclude list RazerHub cannot merge safely")
+        raise ValueError(tr("dnf.conf has an exclude list RazerHub cannot merge safely"))
     existing, remembered, at = [], [], start + 1
     if own:
         at = own[0]
@@ -401,19 +404,20 @@ def os_release() -> dict[str, str]:
 
 def unsupported_reason(osr: dict[str, str], kernel: str) -> str:
     if osr.get("ID") != "fedora":
-        return (f"This assistant works on Fedora with its stock kernel. The signed drivers it installs are "
-                f"built for Fedora's kernels and do not fit {osr.get('NAME', 'this system')}.")
+        return (tr("This assistant works on Fedora with its stock kernel. The signed drivers it installs are built "
+                   "for Fedora's kernels and do not fit {system}.", system=osr.get("NAME", "?")))
     if Path("/run/ostree-booted").exists():
-        return ("This is an image-based Fedora (Silverblue, Kinoite, Bazzite...). Universal Blue images "
-                "already ship signed drivers; nothing to do here.")
+        return (tr("This is an image-based Fedora (Silverblue, Kinoite, Bazzite...). Universal Blue images already "
+                   "ship signed drivers; nothing to do here."))
     if not STOCK_KERNEL.match(kernel):
-        return f"The running kernel ({kernel}) is not a stock Fedora kernel, so the signed drivers do not fit it."
+        return tr("The running kernel ({kernel}) is not a stock Fedora kernel, so the signed drivers do not fit it.",
+                  kernel=kernel)
     if platform.machine() not in ("x86_64", "aarch64"):
-        return f"No signed drivers are published for {platform.machine()}."
+        return tr("No signed drivers are published for {machine}.", machine=platform.machine())
     if not Path("/sys/firmware/efi").exists():
-        return "This computer was started in legacy BIOS mode. Secure Boot needs UEFI."
+        return tr("This computer was started in legacy BIOS mode. Secure Boot needs UEFI.")
     if not shutil.which("mokutil"):
-        return "The `mokutil` tool is missing (sudo dnf install mokutil)."
+        return tr("The `mokutil` tool is missing (sudo dnf install mokutil).")
     return ""
 
 

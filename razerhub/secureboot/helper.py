@@ -33,6 +33,8 @@ if __package__ in (None, ""):   # started as a script: make `razerhub` importabl
 
     __package__ = "razerhub.secureboot"
 
+from .. import i18n  # noqa: E402
+from ..i18n import tr  # noqa: E402
 from . import MOK_PASSWORD, UBLUE_CERT, UBLUE_CERT_SHA1, registry, system, ublue_cert  # noqa: E402
 from .system import DNF_CONF, KMODS, ROOT_STATE  # noqa: E402
 
@@ -104,18 +106,18 @@ def import_key(cert: Path, what: str) -> None:
 def cmd_enroll(_args) -> dict:
     ublue_cert()
     if any(k.sha1 == UBLUE_CERT_SHA1 for k in system.parse_mok_list(system.run("mokutil", "--list-enrolled"))):
-        return {"msg": "Universal Blue's key is already trusted.", "restart": False}
-    step("Asking the firmware to trust Universal Blue's key")
+        return {"msg": tr("Universal Blue's key is already trusted."), "restart": False}
+    step(tr("Asking the firmware to trust Universal Blue's key"))
     import_key(UBLUE_CERT, "Universal Blue's key")
-    return {"msg": "Request stored. It is confirmed on the blue screen at the next start.", "restart": True}
+    return {"msg": tr("Request stored. It is confirmed on the blue screen at the next start."), "restart": True}
 
 
 def cmd_delete_keys(args) -> dict:
     wanted = {fp.lower() for fp in args.sha1}
     protected = wanted & set(system.TRUSTED_KEYS)
     if protected:
-        raise Failed("refusing to remove a distribution key")
-    step("Asking the firmware to remove the selected keys")
+        raise Failed(tr("refusing to remove a distribution key"))
+    step(tr("Asking the firmware to remove the selected keys"))
     with tempfile.TemporaryDirectory(prefix="razerhub-mok-") as tmp:
         subprocess.run(["mokutil", "--export"], cwd=tmp, capture_output=True)
         files = []
@@ -124,10 +126,10 @@ def cmd_delete_keys(args) -> dict:
             if ":".join(digest[i:i + 2] for i in range(0, 40, 2)) in wanted:
                 files.append(str(der))
         if len(files) != len(wanted):
-            raise Failed("could not find every selected key among the enrolled ones")
+            raise Failed(tr("could not find every selected key among the enrolled ones"))
         sh("mokutil", "--revoke-delete", check=False, quiet=True)
         sh("mokutil", "--delete", *files, "--hash-file", str(password_hash(Path(tmp))))
-    return {"msg": "Request stored. It is confirmed on the blue screen at the next start.", "restart": True}
+    return {"msg": tr("Request stored. It is confirmed on the blue screen at the next start."), "restart": True}
 
 
 # --- installing signed modules ----------------------------------------------------------
@@ -164,15 +166,15 @@ def sync_nvidia_packages(version: str) -> None:
     """Move the NVIDIA packages to the version the signed module was built from."""
     have = system.rpm_version("xorg-x11-drv-nvidia")
     if not have:
-        raise Failed("the NVIDIA driver packages (xorg-x11-drv-nvidia) are not installed")
+        raise Failed(tr("the NVIDIA driver packages (xorg-x11-drv-nvidia) are not installed"))
     if have == version:
         return
-    step(f"Updating the NVIDIA driver packages {have} → {version}")
+    step(tr("Updating the NVIDIA driver packages {have} → {version}", have=have, version=version))
     names = sorted({line for line in system.run("rpm", "-qa", "--qf", "%{NAME}\n").split()
                     if system.NVIDIA_PACKAGES.match(line)})
     sh("dnf", "-y", "upgrade", "--setopt=excludepkgs=", *[f"{n}-{version}" for n in names])
     if system.rpm_version("xorg-x11-drv-nvidia") != version:
-        raise Failed(f"the NVIDIA driver packages could not be moved to {version}")
+        raise Failed(tr("the NVIDIA driver packages could not be moved to {version}", version=version))
 
 
 def install_kernel(kernel: str, running: str) -> None:
@@ -181,10 +183,10 @@ def install_kernel(kernel: str, running: str) -> None:
     running_vr = running.rsplit(".", 1)[0]
     names = [n for n in system.KERNEL_PACKAGES
              if "not installed" not in system.run("rpm", "-q", f"{n}-{running_vr}.{arch}")] or ["kernel-core"]
-    step(f"Installing Fedora kernel {version}")
+    step(tr("Installing Fedora kernel {version}", version=version))
     sh("dnf", "-y", "install", "--setopt=excludepkgs=", *[f"{n}-{version}.{arch}" for n in names])
     if not (system.MODULES_DIR / kernel).is_dir():
-        raise Failed(f"kernel {kernel} did not install")
+        raise Failed(tr("kernel {kernel} did not install", kernel=kernel))
 
 
 def place_modules(staging: Path, kernel: str, sid: str, names: list[str], state: dict) -> bool:
@@ -231,7 +233,7 @@ def unregister_dkms(module: str) -> bool:
         return False
     versions = system.parse_dkms_status(system.run("dkms", "status")).get(module, [])
     for version in versions:
-        step(f"Removing the locally built {module} {version} from DKMS")
+        step(tr("Removing the locally built {module} {version} from DKMS", module=module, version=version))
         sh("dkms", "remove", f"{module}/{version}", "--all")
     return bool(versions)
 
@@ -265,7 +267,7 @@ def cmd_install(args) -> dict:
         raise Failed("unknown driver set")
     state = load_state()
 
-    step("Checking the signed drivers")
+    step(tr("Checking the signed drivers"))
     staging, staged = stage(Path(args.bundle), kernel, sets) if sets else (VAR / "staging", {})
     for sid in sets:
         emit("log", f"{KMODS[sid]['title']} {staged[sid]['version']}: {len(staged[sid]['modules'])} modules, "
@@ -280,10 +282,10 @@ def cmd_install(args) -> dict:
     if "openrazer" in sets:
         changed |= unregister_dkms("openrazer-driver")
     for sid in sets:
-        step(f"Installing the signed {KMODS[sid]['title']} driver")
+        step(tr("Installing the signed driver: {name}", name=KMODS[sid]["title"]))
         changed |= place_modules(staging, kernel, sid, staged[sid]["modules"], state)
 
-    step("Holding back the packages that would rebuild these drivers")
+    step(tr("Holding back the packages that would rebuild these drivers"))
     # Also the sets that were already signed before RazerHub was asked (a manual setup).
     cert = ublue_cert()
     present = [sid for sid in KMODS if system.module_set(sid, running, {}, cert).signed]
@@ -293,18 +295,18 @@ def cmd_install(args) -> dict:
     args_added = system.missing_kernel_args(system.checks())
     args_added = [a for a in args_added if a not in state.get("kernel_args", [])]
     if args_added:
-        step("Adding the kernel options the anti-cheat requires")
+        step(tr("Adding the kernel options the anti-cheat requires"))
         sh("grubby", "--update-kernel=ALL", "--args", " ".join(args_added))
         state["kernel_args"] = state.get("kernel_args", []) + args_added
 
-    step("Rebuilding the module index and the start-up image")
+    step(tr("Rebuilding the module index and the start-up image"))
     sh("depmod", "-a", kernel)
     if Path("/boot", f"vmlinuz-{kernel}").exists() or (system.MODULES_DIR / kernel / "vmlinuz").exists():
         sh("dracut", "--force", "--kver", kernel)
     if kernel != running and shutil.which("grubby") and Path("/boot", f"vmlinuz-{kernel}").exists():
         sh("grubby", "--set-default", f"/boot/vmlinuz-{kernel}")
 
-    step("Verifying")
+    step(tr("Verifying"))
     for sid in sets:
         result = system.module_set(sid, kernel, {}, cert)
         if not result.signed:
@@ -322,7 +324,7 @@ def cmd_install(args) -> dict:
     state.update(kernel=kernel, boot_id=system.read("/proc/sys/kernel/random/boot_id"), restart_needed=restart)
     save_state(state)
     shutil.rmtree(VAR / "staging", ignore_errors=True)
-    return {"msg": "Signed drivers installed." if restart else "Everything was already in place.", "restart": restart}
+    return {"msg": tr("Signed drivers installed.") if restart else tr("Everything was already in place."), "restart": restart}
 
 
 # --- undo -------------------------------------------------------------------------------
@@ -353,19 +355,19 @@ def restore_modules(state: dict) -> list[str]:
 def cmd_undo(_args) -> dict:
     state = load_state()
     running = os.uname().release
-    step("Releasing the held packages")
+    step(tr("Releasing the held packages"))
     write_holds([])
-    step("Restoring the previous drivers")
+    step(tr("Restoring the previous drivers"))
     for kernel in restore_modules(state):
         sh("depmod", "-a", kernel, check=False)
     if "openrazer" in state.get("sets", {}) and shutil.which("dkms"):
         for src in sorted(Path("/usr/src").glob("openrazer-driver-*")):
             version = src.name.removeprefix("openrazer-driver-")
-            step(f"Rebuilding OpenRazer {version} with DKMS")
+            step(tr("Rebuilding OpenRazer {version} with DKMS", version=version))
             sh("dkms", "add", f"openrazer-driver/{version}", check=False)
             sh("dkms", "install", f"openrazer-driver/{version}", "-k", running, check=False)
     if state.get("kernel_args"):
-        step("Removing the kernel options RazerHub added")
+        step(tr("Removing the kernel options RazerHub added"))
         sh("grubby", "--update-kernel=ALL", "--remove-args", " ".join(state["kernel_args"]), check=False)
     if Path("/boot", f"vmlinuz-{running}").exists():
         sh("dracut", "--force", "--kver", running, check=False)
@@ -379,11 +381,11 @@ def cmd_undo(_args) -> dict:
         except OSError:
             continue
         if ":".join(digest[i:i + 2] for i in range(0, 40, 2)) not in enrolled:
-            step("Asking the firmware to trust this computer's own signing key again")
+            step(tr("Asking the firmware to trust this computer's own signing key again"))
             import_key(cert, "This computer's signing key")
             awaiting = "enroll"
     save_state({})
-    return {"msg": "The previous, locally built drivers are back.", "restart": True, "awaiting": awaiting}
+    return {"msg": tr("The previous, locally built drivers are back."), "restart": True, "awaiting": awaiting}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -397,7 +399,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("delete-keys")
     s.add_argument("--sha1", action="append", required=True)
     sub.add_parser("undo")
+    p.add_argument("--language", default="en", choices=list(i18n.NAMES), help="for the messages shown in the window")
     args = p.parse_args(argv)
+    i18n.use(args.language)
     if os.geteuid() != 0:
         emit("result", "This helper must run as root (it is started through pkexec).", ok=False)
         return 1

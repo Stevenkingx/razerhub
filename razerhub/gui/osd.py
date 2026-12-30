@@ -32,6 +32,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QVBoxLayou
 
 from .. import profiles
 from ..dpi import DpiWatcher, stages_for
+from ..i18n import tr
 from ..notify import socket_path
 from .art import DRAWINGS, Lamps, Light, draw_filling, draw_icon
 from .theme import WARN, display_font, load_fonts
@@ -388,7 +389,7 @@ class Osd(QWidget):
 
     def show_state(self, st: dict, what: str):
         self.mode = what
-        self.title = st["name"] or "Audio output"
+        self.title = st["name"] or tr("Audio output")
         if what == "mic":
             self.muted = st["mic_muted"]
             target = 0 if self.muted else 100
@@ -442,14 +443,14 @@ class Osd(QWidget):
         f.setPointSizeF(8.5)
         p.setFont(f)
         x0 = panel.left() + 74
-        label = ("Microphone muted" if self.muted else "Microphone on") if self.mode == "mic" else self.title
+        label = (tr("Microphone muted") if self.muted else tr("Microphone on")) if self.mode == "mic" else self.title
         p.drawText(QRectF(x0, panel.top() + 10, 210, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    p.fontMetrics().elidedText(label, Qt.ElideRight, 210))
         p.setFont(display_font(16, QFont.Bold))
         p.setPen(QColor("#f2f2f2") if not self.muted else QColor("#d67a6e"))
-        text = "MUTE" if self.muted else f"{round(self.shown_value)}%"
+        text = tr("MUTE") if self.muted else f"{round(self.shown_value)}%"
         if self.mode == "mic":
-            text = "OFF" if self.muted else "ON"
+            text = tr("OFF") if self.muted else tr("ON")
         p.drawText(QRectF(panel.right() - 82, panel.top() + 6, 68, 30), Qt.AlignRight | Qt.AlignVCenter, text)
 
         self._draw_segments(p, QRectF(x0, panel.top() + 38, panel.right() - 16 - x0, 14), glow)
@@ -501,7 +502,7 @@ class Osd(QWidget):
         p.setFont(f)
         p.setPen(QColor("#9a9a9a"))
         p.drawText(QRectF(x0, panel.top() + 22, width, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   "Detected" if need else "Connected")
+                   tr("Detected") if need else tr("Connected"))
         p.setFont(display_font(15))
         p.setPen(QColor("#f2f2f2"))
         if p.fontMetrics().horizontalAdvance(self.title) > width:
@@ -516,7 +517,8 @@ class Osd(QWidget):
         elif battery is not None:
             p.setPen(QColor("#d67a6e") if battery <= 15 and not self.device.get("charging") else QColor(ACCENT))
             p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter,
-                       f"Battery {battery}%" + (", charging" if self.device.get("charging") else ""))
+                       tr("Battery {battery}%, charging", battery=battery) if self.device.get("charging")
+                       else tr("Battery {battery}%", battery=battery))
 
     def _paint_dpi(self, p: QPainter, panel: QRectF):
         draw_icon(p, "mouse", QRectF(panel.left() + 16, panel.top() + 14, 44, 44), ACCENT, 1.8)
@@ -630,20 +632,20 @@ class Osd(QWidget):
 DEMO_DEVICES = [
     {"device": "headset", "title": "Razer Barracuda X Chroma", "battery": 82, "lights": {"main": ("wave", (0, 255, 0), None, 1.0)}},
     {"device": "keyboard", "title": "Razer Huntsman V2", "lights": {"main": ("spectrum", (0, 255, 0), None, 1.0)}},
-    {"device": "mouse", "title": "Razer DeathAdder V2", "need": "Needs OpenRazer"},
+    {"device": "mouse", "title": "Razer DeathAdder V2", "need": tr("Needs OpenRazer")},
 ]
 
 
 DEMO_QUESTION = {
-    "device": "mouse", "about": "New firmware from Razer", "title": "Razer Basilisk V3 Pro",
-    "text": "Version 3.00.01 is out and this one has 2.50.03. Do you want to update it? "
-            "You will see the risks first.",
-    "buttons": [["Update...", "demo"], ["Not now", ""]]}
+    "device": "mouse", "about": tr("New firmware from Razer"), "title": "Razer Basilisk V3 Pro",
+    "text": tr("Version 3.00.01 is out and this one has 2.50.03. Do you want to update it? You will see the risks "
+               "first."),
+    "buttons": [[tr("Update..."), "demo"], [tr("Not now"), ""]]}
 
 
 DEMO_PROGRESS = {
-    "device": "mouse", "about": "Updating the mouse", "title": "Razer Basilisk V3 Pro", "percent": 0, "state": "running",
-    "text": "Do not unplug it and do not turn off the computer."}
+    "device": "mouse", "about": tr("Updating the mouse"), "title": "Razer Basilisk V3 Pro", "percent": 0, "state": "running",
+    "text": tr("Do not unplug it and do not turn off the computer.")}
 
 
 def main(argv=None) -> None:
@@ -671,7 +673,8 @@ def main(argv=None) -> None:
         QTimer.singleShot(end, lambda: question.ask(DEMO_QUESTION))
         for i in range(101):
             QTimer.singleShot(end + 9000 + i * 60, lambda i=i: progress.tell(
-                {**DEMO_PROGRESS, "percent": i, **({"state": "done", "text": "It has version 3.00.01 now."} if i == 100
+                {**DEMO_PROGRESS, "percent": i, **({"state": "done", "text":
+                                                    tr("It has version 3.00.01 now.")} if i == 100
                                                    else {})}))
         QTimer.singleShot(end + 19_000, app.quit)
         sys.exit(app.exec())  # leave the socket to the display that is really running

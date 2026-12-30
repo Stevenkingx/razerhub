@@ -24,6 +24,7 @@ from pathlib import Path
 from ..backends.hidraw import HidDevice, enumerate_hidraw
 from ..catalog import BOOTLOADER
 from ..devices.base import RAZER_VID
+from ..i18n import tr
 from . import FirmwareError
 
 METHOD = "hid-2.0"
@@ -93,12 +94,12 @@ def _usb(node: str) -> Path:
     return path
 
 
-def _one(nodes: list[str], state: str) -> str:
+def _one(nodes: list[str]) -> str:
     """The interface to talk to. With two devices of the same model there is no telling which one is meant."""
     if not nodes:
-        raise OSError(errno.ENODEV, f"not {state}")
+        raise OSError(errno.ENODEV, tr("not connected"))
     if len({_usb(n) for n in nodes}) > 1:
-        raise FirmwareError(f"Two devices of the same model are {state}. Leave only one plugged in.")
+        raise FirmwareError(tr("Two devices of the same model are connected. Leave only the one to update."))
     return nodes[0]
 
 
@@ -151,10 +152,10 @@ class HidBus:
 
     def device(self, product_id: int):
         """The device as it normally is."""
-        return _alone(_one(self._nodes(product_id), "connected"))
+        return _alone(_one(self._nodes(product_id)))
 
     def bootloader(self, product_id: int):
-        return _alone(_one([n for product, n in self._bootloaders() if product == product_id], "waiting for firmware"))
+        return _alone(_one([n for product, n in self._bootloaders() if product == product_id]))
 
     def version(self, product_id: int, dongle: bool = False) -> str:
         with self.device(product_id) as port:
@@ -262,10 +263,10 @@ def _enter(bus, product_id: int) -> None:
             except (OSError, NoAnswer):
                 pass  # it may restart before it answers
     except OSError as e:
-        raise FirmwareError("The device is not connected. Nothing was changed.") from e
+        raise FirmwareError(tr("The device is not connected. Nothing was changed.")) from e
     if not _wait(lambda: product_id in bus.waiting(), ENTER_SECONDS):
-        raise FirmwareError("The device did not go into update mode. Nothing was changed. "
-                            "Unplug it, plug it in again and try once more.")
+        raise FirmwareError(tr("The device did not go into update mode. Nothing was changed. Unplug it, plug it in "
+                               "again and try once more."))
 
 
 def install(image, dongle: bool = False, progress=lambda step, fraction: None, bus=None) -> str:
@@ -284,10 +285,11 @@ def install(image, dongle: bool = False, progress=lambda step, fraction: None, b
         try:
             product = _insist(identify, 5)
         except (OSError, NoAnswer) as e:
-            raise Interrupted("The device is in update mode but does not answer. "
-                              "Unplug it, plug it in again and start again.") from e
+            raise Interrupted(tr("The device is in update mode but does not answer. Unplug it, plug it in again and "
+                                 "start again.")) from e
         if product != image.product_id:
-            raise FirmwareError(f"The device in update mode is another one ({product:04x}). Nothing was written.")
+            raise FirmwareError(tr("The device in update mode is another one ({product:04x}). Nothing was written.",
+                                   product=product))
         for left in (1, 0):  # written wrong once: do it all again before bothering the user
             try:
                 with bus.bootloader(image.product_id) as port:
@@ -295,9 +297,9 @@ def install(image, dongle: bool = False, progress=lambda step, fraction: None, b
                 break
             except NoAnswer as e:
                 if not left:
-                    raise Interrupted(f"The firmware could not be written ({e}).") from e
+                    raise Interrupted(tr("The firmware could not be written ({reason}).", reason=e)) from e
             except OSError as e:
-                raise Interrupted("The connection with the device was lost during the update.") from e
+                raise Interrupted(tr("The connection with the device was lost during the update.")) from e
         progress("restart", 0.0)
         try:
             with bus.bootloader(image.product_id) as port:
@@ -306,9 +308,9 @@ def install(image, dongle: bool = False, progress=lambda step, fraction: None, b
                 except (OSError, NoAnswer):
                     pass  # it may restart before it answers
         except OSError as e:
-            raise Interrupted("The connection with the device was lost at the end of the update.") from e
+            raise Interrupted(tr("The connection with the device was lost at the end of the update.")) from e
         if not _wait(lambda: bus.connected(image.product_id), RETURN_SECONDS):
-            raise Interrupted("The new firmware was written and checked, but the device has not come back.")
+            raise Interrupted(tr("The new firmware was written and checked, but the device has not come back."))
         try:
             return _insist(lambda: bus.version(image.product_id, dongle), 10)
         except (OSError, NoAnswer):

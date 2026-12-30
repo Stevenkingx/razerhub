@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPushButton, QSizePolicy, 
 import shiboken6
 
 from ..devices.base import Device
+from ..i18n import tr
 from .art import DRAWINGS, Lamps
 from .device_page import DevicePage
 from .widgets import label
@@ -136,7 +137,7 @@ CAMERAS = _CameraManager()
 class WebcamPage(DevicePage):
     """Shows the live picture where other devices show their drawing."""
 
-    IDLE = "Other apps can use the camera while the preview is stopped."
+    IDLE = tr("Other apps can use the camera while the preview is stopped.")
 
     def fill_stage(self, stage):
         self.camera = None
@@ -147,12 +148,12 @@ class WebcamPage(DevicePage):
         stage.addWidget(self.video)
         bar = QHBoxLayout()
         bar.setSpacing(10)
-        self.toggle = QPushButton("Start preview")
+        self.toggle = QPushButton(tr("Start preview"))
         self.toggle.setObjectName("primary")
         self.toggle.clicked.connect(self._toggle)
         self.fmt = QComboBox()
         self.fmt.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.fmt.setAccessibleName("Preview format")
+        self.fmt.setAccessibleName(tr("Preview format"))
         bar.addWidget(self.toggle)
         bar.addWidget(self.fmt, 1)
         stage.addSpacing(6)
@@ -162,16 +163,15 @@ class WebcamPage(DevicePage):
         speed = getattr(self.device, "usb_speed", 0)
         if 0 < speed < 5000:
             stage.addWidget(label(
-                "This camera is connected at USB 2.0 speed (480 Mbps), so it only offers up to 1080p. "
-                "Plug it into a USB 3 port (blue / SS / 10 Gbps USB-C) with the original cable to unlock "
-                "1440p and 4K.", "warning", wrap=True))
+                tr("This camera is connected at USB 2.0 speed (480 Mbps), so it only offers up to 1080p. Plug it into "
+                   "a USB 3 port (blue / SS / 10 Gbps USB-C) with the original cable to unlock 1440p and 4K."), "warning", wrap=True))
         stage.addStretch(1)
         self._camera_device = self._find_qt_camera()
         self._media = QMediaDevices(self)
         self._media.videoInputsChanged.connect(self._inputs_changed)
         if self._camera_device is None:
             self.toggle.setEnabled(False)
-            self.status.setText("Qt Multimedia could not find the camera.")
+            self.status.setText(tr("Qt Multimedia could not find the camera."))
             return
         fmts = sorted(self._camera_device.videoFormats(),
                       key=lambda f: (f.resolution().width(), f.maxFrameRate()), reverse=True)
@@ -196,7 +196,7 @@ class WebcamPage(DevicePage):
         CAMERAS.forget_missing()
         ids = {bytes(c.id()) for c in QMediaDevices.videoInputs()}
         if self._camera_device is not None and bytes(self._camera_device.id()) not in ids:
-            self._stop("The camera disconnected; it will be picked up again when it is back.")
+            self._stop(tr("The camera disconnected; it will be picked up again when it is back."))
 
     def _toggle(self):
         if self.camera is not None and self.camera.isActive():
@@ -208,7 +208,7 @@ class WebcamPage(DevicePage):
         CAMERAS.stop(self)
         self.camera = None
         self.video.clear()
-        self.toggle.setText("Start preview")
+        self.toggle.setText(tr("Start preview"))
         self.status.setText(message or self.IDLE)
 
     def _restart(self):
@@ -216,14 +216,14 @@ class WebcamPage(DevicePage):
         CAMERAS.forget_missing()
         self._camera_device = self._find_qt_camera() or self._camera_device
         if self._camera_device is None:
-            self.status.setText("The camera is not available right now.")
+            self.status.setText(tr("The camera is not available right now."))
             return
         self.camera = CAMERAS.start(self, self._camera_device, self.fmt.currentData(), self.sink)
-        self.status.setText("While the preview runs, other apps cannot use the camera.")
-        self.toggle.setText("Stop preview")
+        self.status.setText(tr("While the preview runs, other apps cannot use the camera."))
+        self.toggle.setText(tr("Stop preview"))
 
     def _on_error(self, message: str):
-        self._stop(f"Error: {message}")
+        self._stop(tr("Error: {message}", message=message))
 
     def hideEvent(self, e):
         if self.camera is not None:

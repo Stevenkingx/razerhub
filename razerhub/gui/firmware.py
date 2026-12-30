@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QMessageBox, QProgressBar,
 from ..firmware import FirmwareError, bootloader, index, package
 from ..firmware.bootloader import HidBus, Interrupted
 from ..firmware.index import Entry, Part, numbers
+from ..i18n import language, tr
 from ..notify import ask
 from ..notify import progress as popup
 from .firmware_art import UpdateArt
@@ -19,21 +20,26 @@ from .theme import ACCENT, BLACK, LINE, display_font
 from .widgets import label
 
 RISKS = (
-    "If the update is interrupted, the device stops working until the update is finished. RazerHub keeps the file "
-    "and offers to finish it, but nobody can promise that it always works.",
-    "Do not unplug the device, close the session or turn off the computer until it says it is done.",
-    "The device cannot be used meanwhile. Have another mouse or keyboard at hand.",
-    "The device may forget settings stored in it, and RazerHub cannot put the old firmware back.",
-    "RazerHub is not made by Razer. Razer does not support updating with it.",
+    tr("If the update is interrupted, the device stops working until the update is finished. RazerHub keeps the "
+       "file and offers to finish it, but nobody can promise that it always works."),
+    tr("Do not unplug the device, close the session or turn off the computer until it says it is done."),
+    tr("The device cannot be used meanwhile. Have another mouse or keyboard at hand."),
+    tr("The device may forget settings stored in it, and RazerHub cannot put the old firmware back."),
+    tr("RazerHub is not made by Razer. Razer does not support updating with it."),
 )
-STEPS = {"enter": "Starting update mode...", "erase": "Removing the old firmware...",
-         "write": "Writing the new firmware...", "check": "Checking what was written...",
-         "restart": "Restarting the device..."}
+STEPS = {"enter": tr("Starting update mode..."), "erase": tr("Removing the old firmware..."),
+         "write": tr("Writing the new firmware..."), "check": tr("Checking what was written..."),
+         "restart": tr("Restarting the device...")}
 SHARE_OF_BAR = {"enter": (0, 5), "erase": (5, 5), "write": (10, 50), "check": (60, 35), "restart": (95, 5)}
 
 
 def installed_text(installed: dict[int, str]) -> str:
-    return " and ".join(sorted(set(installed.values()), key=numbers))
+    return ", ".join(sorted(set(installed.values()), key=numbers))
+
+
+def named(part: Part) -> str:
+    """The part inside a sentence."""
+    return tr(part.name) if language() == "de" else tr(part.name).lower()  # German nouns keep their capital
 
 
 class FirmwareWindow(QWidget):
@@ -49,8 +55,10 @@ class FirmwareWindow(QWidget):
         self.finished: list[Part] = []
         self.busy, self.shown = False, -1
         self.part: Part | None = None  # the one being updated
+        self.again = bool(installed) and not self.bus.waiting() and all(
+            numbers(v) >= numbers(entry.version) for v in installed.values())  # it has this version already
         self.tasks: list[Task] = []
-        self.setWindowTitle(f"Firmware update: {entry.name}")
+        self.setWindowTitle(tr("Firmware update: {name}", name=entry.name))
         self.setStyleSheet(f"QProgressBar {{ background: {LINE}; border: none; border-radius: 5px; max-height: 10px; }}"
                            f"QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}")
         self.resize(860, 520)
@@ -104,31 +112,39 @@ class FirmwareWindow(QWidget):
         e = self.entry
         waiting = [p for p in e.parts if p.product_id in self.bus.waiting()]
         if waiting:
-            self._page("An update was not finished",
-                       f"The {waiting[0].name.lower()} is waiting for its firmware and does not work until it gets it. "
-                       "Finishing the update should bring it back.")
+            part = named(waiting[0])
+            self._page(tr("An update was not finished"),
+                       tr("The {part} is waiting for its firmware and does not work until it gets it.", part=part),
+                       tr("Finishing the update should bring it back."))
+        elif self.again:
+            self._page(tr("Version {version} is installed", version=installed_text(self.installed)),
+                       tr("It is the newest one. You can install it again, for example when the device does not work "
+                          "as it should."))
         else:
-            now = installed_text(self.installed)
-            self._page(f"Version {e.version} is available", *([f"This device has {now}."] if now else []),
-                       *([f"What Razer says is new: {e.notes}"] if e.notes else []))
+            now, notes = installed_text(self.installed), tr(e.notes)
+            self._page(tr("Version {version} is available", version=e.version), *([tr("This device has {now}.",
+                                                                                      now=now)] if now else []),
+                       *([tr("What Razer says is new: {notes}", notes=notes)] if e.notes else []))
         if not e.installable:
             self.panel.addWidget(label(
-                ("RazerHub cannot install this one yet, because nobody has tried it on this model. " if e.method else
-                 "This device is updated in a way that RazerHub does not know yet. ")
-                + "For now it takes Razer's own updater, which needs Windows.", "warning", wrap=True))
-            buttons = [("Close", self.close)]
+                tr("RazerHub cannot install this one yet, because nobody has tried it on this model. For now it "
+                   "takes Razer's own updater, which needs Windows.") if e.method else
+                tr("This device is updated in a way that RazerHub does not know yet. For now it takes Razer's own "
+                   "updater, which needs Windows."), "warning", wrap=True))
+            buttons = [(tr("Close"), self.close)]
             if e.page.startswith("https://mysupport.razer.com/"):
-                buttons.append(("Open Razer's page", lambda: QDesktopServices.openUrl(QUrl(e.page))))
+                buttons.append((tr("Open Razer's page"), lambda: QDesktopServices.openUrl(QUrl(e.page))))
             self._buttons(*buttons)
             return
         self.panel.addSpacing(4)
-        self.panel.addWidget(label("Before you start", "section"))
+        self.panel.addWidget(label(tr("Before you start"), "section"))
         self.panel.addWidget(label("<ul style='margin-left:-22px'>" + "".join(
             f"<li style='margin-bottom:5px'>{r}</li>" for r in RISKS) + "</ul>", wrap=True))
-        agree = QCheckBox("I have read this and want to update the device")
+        agree = QCheckBox(tr("I have read this and want to update the device"))
         self.panel.addWidget(agree)
-        start = self._buttons(("Finish the update" if waiting else "Start", self.start), ("Not now", self.close),
-                              *([] if waiting else [("Skip this version", self.skip)]))[0]
+        start = self._buttons((tr("Finish the update") if waiting else tr("Start"), self.start),
+                              (tr("Not now"), self.close),
+                              *([] if waiting or self.again else [(tr("Skip this version"), self.skip)]))[0]
         start.setEnabled(False)
         agree.toggled.connect(start.setEnabled)
         agree.setFocus()
@@ -139,10 +155,10 @@ class FirmwareWindow(QWidget):
 
     def start(self) -> None:
         if bootloader.on_battery():
-            QMessageBox.information(self, "RazerHub", "This computer is running from its battery. Connect it to power "
-                                                      "and start again.")
+            QMessageBox.information(self, "RazerHub", tr("This computer is running from its battery. Connect it to "
+                                                         "power and start again."))
             return
-        self._working("Getting the firmware from Razer...", "The file is checked before it is used.")
+        self._working(tr("Getting the firmware from Razer..."), tr("The file is checked before it is used."))
 
         def prepare(progress):
             exe = self.exe or package.fetch(self.entry, lambda f: progress("download", f, None))
@@ -153,7 +169,7 @@ class FirmwareWindow(QWidget):
         self.busy = False
         self.images = images
         waiting = self.bus.waiting()
-        done = {p for p, v in self.installed.items() if numbers(v) >= numbers(self.entry.version)}
+        done = {p for p, v in self.installed.items() if numbers(v) >= numbers(self.entry.version) and not self.again}
         self.todo = [p for p in self.entry.parts if p.product_id in waiting or p.product_id not in done]
         self.todo.sort(key=lambda p: p.product_id not in waiting)  # what does not work now goes first
         self.next_part()
@@ -164,13 +180,14 @@ class FirmwareWindow(QWidget):
         part = self.todo[0]
         self.ready = None
         several = len(self.entry.parts) > 1
-        title = f"{part.name}: step {len(self.finished) + 1} of {len(self.finished) + len(self.todo)}" if several \
-            else part.name
-        self._page(title, part.prepare or "Connect the device to the computer.")
+        name, step, total = tr(part.name), len(self.finished) + 1, len(self.finished) + len(self.todo)
+        self._page(tr("{name}: step {step} of {total}", name=name, step=step, total=total) if several else name,
+                   tr(part.prepare) if part.prepare else tr("Connect the device to the computer."))
         self.art.show_scene(part.picture)
         self.seen = label("", "", wrap=True)
         self.panel.addWidget(self.seen)
-        self.go, _ = self._buttons((f"Update the {part.name.lower()}", self.update_part), ("Stop here", self.close))
+        part = named(part)
+        self.go, _ = self._buttons((tr("Update the {part}", part=part), self.update_part), (tr("Stop here"), self.close))
         self._look()
         self.look.start()
 
@@ -183,18 +200,19 @@ class FirmwareWindow(QWidget):
         self.ready = ready
         self.go.setEnabled(ready)
         self.art.set_connected(ready)
-        self.seen.setText(f"<span style='color:{ACCENT}'>Connected.</span> "
-                          + ("Make sure it is switched off, then go on (Enter)."
-                             if self.todo[0].picture == "switch-and-cable" else "You can go on (Enter).") if ready
-                          else "Waiting for it to be connected...")
+        self.seen.setStyleSheet(f"color: {ACCENT};" if ready else "")
+        self.seen.setText(tr("Waiting for it to be connected...") if not ready
+                          else tr("Connected. Make sure it is switched off, then go on (Enter).")
+                          if self.todo[0].picture == "switch-and-cable" else tr("Connected. You can go on (Enter)."))
         if ready:
             self.go.setFocus()
 
     def update_part(self) -> None:
         part = self.todo[0]
-        self._working(f"Updating the {part.name.lower()}", "It takes about a minute. It is normal that it does not work "
-                                                           "meanwhile and that its lights go out.")
-        self.panel.insertWidget(self.panel.count() - 1, label("Do not unplug it and do not turn off the computer.",
+        name = named(part)
+        self._working(tr("Updating the {name}", name=name), tr("It takes about a minute. It is normal that it does "
+                                                               "not work meanwhile and that its lights go out."))
+        self.panel.insertWidget(self.panel.count() - 1, label(tr("Do not unplug it and do not turn off the computer."),
                                                               "warning", wrap=True))
         self.part = part
         FirmwareWindow.working += 1
@@ -216,11 +234,13 @@ class FirmwareWindow(QWidget):
         self.figure.setText(f"{n}%")
         if self.part:
             self.art.set_progress(n / 100)
-            self._popup("Do not unplug it and do not turn off the computer.", "running")
+            self._popup(tr("Do not unplug it and do not turn off the computer."), "running")
 
     def _popup(self, text: str, state: str) -> None:
         """The same on screen, for whoever has this window behind others."""
-        popup(self.entry.kind, f"{'Updating' if state == 'running' else 'Firmware of'} the {self.part.name.lower()}",
+        name = named(self.part)
+        popup(self.entry.kind, tr("Updating the {name}", name=name) if state == "running" else
+              tr("Firmware of the {name}", name=name),
               self.entry.name, text, self.shown, state)
 
     def _over(self, text: str, state: str) -> None:
@@ -232,20 +252,22 @@ class FirmwareWindow(QWidget):
     def _updated(self, part: Part, version: str) -> None:
         self.busy = False
         if version and numbers(version) != numbers(self.entry.version):
-            return self._failed(f"The device restarted but says it has version {version}.")
+            return self._failed(tr("The device restarted but says it has version {version}.", version=version))
         self.shown = 100
-        self._over(f"Done, it has version {self.entry.version} now."
-                   + (f" Next: the {self.todo[1].name.lower()}." if len(self.todo) > 1 else ""), "done")
+        following = named(self.todo[1]) if len(self.todo) > 1 else ""
+        self._over(tr("Done, it has version {version} now. Next: the {following}.",
+                      version=self.entry.version, following=following) if following
+                   else tr("Done, it has version {version} now.", version=self.entry.version), "done")
         self.installed[part.product_id] = version or self.entry.version
         self.finished.append(self.todo.pop(0))
         self.next_part()
 
     def show_done(self) -> None:
-        self._page("The device is up to date", f"It has version {self.entry.version} now.",
-                   "Switch the mouse on again with the switch underneath." if self.entry.kind == "mouse"
-                   and any(p.dongle for p in self.entry.parts) else "You can use it again.")
+        self._page(tr("The device is up to date"), tr("It has version {version} now.", version=self.entry.version),
+                   tr("Switch the mouse on again with the switch underneath.") if self.entry.kind == "mouse"
+                   and any(p.dongle for p in self.entry.parts) else tr("You can use it again."))
         self.art.set_progress(1.0)
-        self._buttons(("Close", self.close))
+        self._buttons((tr("Close"), self.close))
 
     # --- work
 
@@ -284,15 +306,15 @@ class FirmwareWindow(QWidget):
 
     def _failed(self, message: str, stopped: bool = False) -> None:
         self.busy = False
-        self._over("The update did not finish. RazerHub's window says how to go on."
-                   if stopped else "The update could not be done. Nothing was changed.", "failed")
-        self._page("The update did not finish" if stopped else "The update could not be done", message)
+        self._over(tr("The update did not finish. RazerHub's window says how to go on.")
+                   if stopped else tr("The update could not be done. Nothing was changed."), "failed")
+        self._page(tr("The update did not finish") if stopped else tr("The update could not be done"), message)
         if stopped:
             self.panel.addWidget(label(
-                "Unplug the device, wait ten seconds, plug it in again and press “Try again”. It is normal that it "
-                "does not work until the update is finished. If RazerHub cannot finish it, Razer's own updater on a "
-                "Windows computer may.", wrap=True))
-        self._buttons(("Try again", self.next_part if self.images else self.start), ("Close", self.close))
+                tr("Unplug the device, wait ten seconds, plug it in again and press “Try again”. It is normal that "
+                   "it does not work until the update is finished. If RazerHub cannot finish it, Razer's own "
+                   "updater on a Windows computer may."), wrap=True))
+        self._buttons((tr("Try again"), self.next_part if self.images else self.start), (tr("Close"), self.close))
 
     def closeEvent(self, e) -> None:
         if self.busy:
@@ -313,6 +335,7 @@ class Updates(QObject):
         self.main = window
         self.windows: dict[str, FirmwareWindow] = {}
         self.offers: list[index.Offer] = []
+        self.current: list[index.Offer] = []  # up to date
         self.running: Task | None = None
         self.unfinished: set[int] = set()  # already asked about
         self.timer = QTimer(self, interval=3_600_000, timeout=self.look)
@@ -336,17 +359,18 @@ class Updates(QObject):
 
         def work():
             online = index.check()
-            return index.offers(devices), online
+            return *index.look(devices), online
 
         def done(result):
-            self.offers, online = result
+            self.offers, self.current, online = result
             self.checked.emit(self.offers, online)
             if not asked and online:
                 self.announce()
+            index.looked(online)
 
         self.running = task = Task(work, self)
         task.done.connect(done)
-        task.failed.connect(lambda _m: self.checked.emit([], False))
+        task.failed.connect(lambda _m: (index.looked(False), self.checked.emit([], False)))
         task.finished.connect(self._ended)
         task.start()
         return True
@@ -357,15 +381,17 @@ class Updates(QObject):
     def announce(self) -> None:
         for offer in index.to_announce(self.offers):
             e = offer.entry
-            text = f"Version {e.version} is out and this one has {installed_text(offer.installed)}. "
+            installed = installed_text(offer.installed)
             if e.installable:
-                text += "Do you want to update it? You will see the risks first."
-                buttons = [("Update...", f"firmware:{e.id}"), ("Not now", "")]
+                text = (tr("Version {version} is out and this one has {installed}. Do you want to update it? You "
+                           "will see the risks first.", version=e.version, installed=installed))
+                buttons = [(tr("Update..."), f"firmware:{e.id}"), (tr("Not now"), "")]
             else:
                 index.silence(e)  # good to know, but not every week
-                text += "RazerHub cannot install this one yet."
-                buttons = [("Details", f"firmware:{e.id}"), ("Close", "")]
-            self._ask(e, "New firmware from Razer", text, buttons)
+                text = tr("Version {version} is out and this one has {installed}. RazerHub cannot install this one "
+                          "yet.", version=e.version, installed=installed)
+                buttons = [(tr("Details"), f"firmware:{e.id}"), (tr("Close"), "")]
+            self._ask(e, tr("New firmware from Razer"), text, buttons)
 
     def look_for_unfinished(self) -> None:
         if self.busy:
@@ -377,15 +403,17 @@ class Updates(QObject):
         new, self.unfinished = {p.product_id for _, p in waiting} - self.unfinished, {p.product_id for _, p in waiting}
         for e, part in waiting:
             if part.product_id in new and e.id not in self.windows:
-                self._ask(e, "Update not finished", f"The {part.name.lower()} is waiting for its firmware and does not "
-                          "work until it gets it.", [("Finish it...", f"firmware:{e.id}"), ("Not now", "")])
+                part = named(part)
+                self._ask(e, tr("Update not finished"),
+                          tr("The {part} is waiting for its firmware and does not work until it gets it.", part=part),
+                          [(tr("Finish it..."), f"firmware:{e.id}"), (tr("Not now"), "")])
 
     def _ask(self, e: Entry, about: str, text: str, buttons) -> None:
         if ask(e.kind, about, e.name, text, buttons):
             return
         tray = getattr(self.main, "tray", None)  # the popups are switched off: the desktop's own notification
         if tray:
-            tray.showMessage("RazerHub", f"{e.name}: {about.lower()}. {text} Open RazerHub's settings to see it.")
+            tray.showMessage("RazerHub", f"{e.name}: {about}. {text} " + tr("Open RazerHub's settings to see it."))
 
     def open(self, entry_id: str) -> None:
         entry = index.entries().get(entry_id)

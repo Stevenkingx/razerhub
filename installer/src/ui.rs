@@ -1,5 +1,6 @@
 //! The window. On the left, the user's own devices, dark until the installation lights them one by one.
 use crate::{
+    lang::{self, t, tf},
     root::MOK_PASSWORD,
     system::{Family, Razer, System},
     user,
@@ -33,13 +34,13 @@ static ART: [(&str, &[u8], &[u8]); 9] =
 
 pub fn step_name(id: &str) -> &'static str {
     match id {
-        "dependencies" => "Getting what RazerHub needs",
-        "openrazer" => "Installing OpenRazer's kernel driver",
-        "application" => "Installing RazerHub",
-        "access" => "Giving you access to your devices",
-        "finish" => "Setting it up for you",
-        "remove" => "Removing RazerHub",
-        _ => "Working",
+        "dependencies" => t("Getting what RazerHub needs"),
+        "openrazer" => t("Installing OpenRazer's kernel driver"),
+        "application" => t("Installing RazerHub"),
+        "access" => t("Giving you access to your devices"),
+        "finish" => t("Setting it up for you"),
+        "remove" => t("Removing RazerHub"),
+        _ => t("Working"),
     }
 }
 
@@ -177,6 +178,20 @@ fn option(ui: &mut Ui, name: &str, text: &str, on: &mut bool, locked: Option<&st
     ui.add_space(10.0);
 }
 
+/// Starts in the system's language; the application keeps what is chosen here.
+fn language(ui: &mut Ui) {
+    let name = lang::LANGUAGES.iter().find(|l| l.0 == lang::now()).unwrap().1;
+    let list = egui::ComboBox::from_id_salt("language").selected_text(name).width(170.0).height(300.0);
+    let response = list.show_ui(ui, |ui| {
+        for (code, name, _) in lang::LANGUAGES {
+            if ui.selectable_label(code == lang::now(), name).clicked() {
+                lang::set(code);
+            }
+        }
+    }).response;
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::ComboBox, true, t("Language")));
+}
+
 impl Installer {
     fn new(ctx: &egui::Context, demo: Option<String>) -> Self {
         style(ctx);
@@ -185,7 +200,7 @@ impl Installer {
             (*kind, (texture(ctx, format!("{kind}-off"), off), texture(ctx, format!("{kind}-on"), on)))
         }).collect();
         let mut me = Installer {
-            choices: Choices { openrazer: false, at_login: true, icon: true },
+            choices: Choices { openrazer: false, at_login: true, icon: true, language: None },
             system, art, page: Page::Welcome, removing: false, steps: vec![], log: vec![], show_log: false, warnings: vec![],
             needs: vec![], error: String::new(), events: None, lit: 0.0, started: Instant::now(), demo: demo.is_some(),
         };
@@ -239,7 +254,7 @@ impl Installer {
         }
         let (tx, rx) = mpsc::channel();
         self.events = Some(rx);
-        let (ctx, choices) = (ctx.clone(), self.choices);
+        let (ctx, choices) = (ctx.clone(), Choices { language: Some(lang::now()), ..self.choices });
         std::thread::spawn(move || {
             let tell = |e| {
                 let _ = tx.send(e);
@@ -320,60 +335,63 @@ impl Installer {
     // ------------------------------------------------------------ pages
 
     fn welcome(&mut self, ui: &mut Ui) {
-        title(ui, "RazerHub");
-        ui.label("Lighting, sound, buttons and webcam settings for your Razer hardware, on Linux. Free, and open source.");
+        ui.horizontal(|ui| {
+            title(ui, "RazerHub");
+            ui.with_layout(Layout::right_to_left(Align::Center), language);
+        });
+        ui.label(t("Lighting, sound, buttons and webcam settings for your Razer hardware, on Linux. Free, and open source."));
         ui.add_space(18.0);
         let n = self.system.devices.len();
         heading(ui, &match n {
-            0 => "No Razer hardware is plugged in".to_string(),
-            1 => "Your Razer device was found".to_string(),
-            _ => format!("{n} Razer devices were found"),
+            0 => t("No Razer hardware is plugged in").to_string(),
+            1 => t("Your Razer device was found").to_string(),
+            _ => tf("{n} Razer devices were found", &[("n", &n.to_string())]),
         });
-        quiet(ui, if n == 0 { "You can install RazerHub now. It recognizes devices when you plug them in." }
-                  else { "They light up on the left as the installation moves forward." });
+        quiet(ui, if n == 0 { t("You can install RazerHub now. It recognizes devices when you plug them in.") }
+                  else { t("They light up on the left as the installation moves forward.") });
         ui.add_space(14.0);
         heading(ui, &self.system.pretty.clone());
         if let Some(why) = self.system.blocker() {
             ui.colored_label(WARN, why);
         } else if let Some(v) = &self.system.installed {
             let new = env!("RAZERHUB_VERSION");
-            quiet(ui, if v == new { format!("RazerHub {v} is installed. Installing again repairs it; your profiles stay.") }
-                      else { format!("RazerHub is installed ({v}). This updates it to {new}; your profiles stay.") });
+            quiet(ui, if v == new { tf("RazerHub {v} is installed. Installing again repairs it; your profiles stay.", &[("v", v)]) }
+                      else { tf("RazerHub is installed ({v}). This updates it to {new}; your profiles stay.", &[("v", v), ("new", new)]) });
         } else {
-            quiet(ui, "Supported by this installer.");
+            quiet(ui, t("Supported by this installer."));
         }
     }
 
     fn choose(&mut self, ui: &mut Ui) {
-        title(ui, "What gets installed");
+        title(ui, t("What gets installed"));
         let mut yes = true;
-        option(ui, "RazerHub", "The application, the packages it is built on, and the OpenRazer project's driver for keyboards, mice and \
-                                 mousepads. The driver runs as an ordinary program, so nothing is added to the kernel.", &mut yes, Some("Always"));
-        option(ui, "Start with the computer", "Keeps your settings applied, from the system tray.", &mut self.choices.at_login, None);
-        option(ui, "Icon on the desktop", "RazerHub is in the application menu either way.", &mut self.choices.icon, None);
-        option(ui, "OpenRazer's kernel driver", "Not needed. Choose it if a device does not work without it, or to block Alt+Tab, Alt+F4 and \
-                the Super key in game mode. It comes from the OpenRazer project's own repository, which is added to your system.",
-               &mut self.choices.openrazer, self.system.openrazer.then_some("Already installed"));
+        option(ui, "RazerHub", t("The application, the packages it is built on, and the OpenRazer project's driver for keyboards, mice and \
+                                 mousepads. The driver runs as an ordinary program, so nothing is added to the kernel."), &mut yes, Some(t("Always")));
+        option(ui, t("Start with the computer"), t("Keeps your settings applied, from the system tray."), &mut self.choices.at_login, None);
+        option(ui, t("Icon on the desktop"), t("RazerHub is in the application menu either way."), &mut self.choices.icon, None);
+        option(ui, t("OpenRazer's kernel driver"), t("Not needed. Choose it if a device does not work without it, or to block Alt+Tab, Alt+F4 and \
+                the Super key in game mode. It comes from the OpenRazer project's own repository, which is added to your system."),
+               &mut self.choices.openrazer, self.system.openrazer.then_some(t("Already installed")));
         if self.choices.openrazer && self.system.secure_boot && !self.system.openrazer {
             if self.system.family == Family::Fedora {
-                heading(ui, "Secure Boot is on");
-                quiet(ui, "It can stay on, and games such as Fortnite ask for it. The driver then needs a signature: \
-                           the last page opens an assistant for that.");
+                heading(ui, t("Secure Boot is on"));
+                quiet(ui, t("It can stay on, and games such as Fortnite ask for it. The driver then needs a signature: \
+                           the last page opens an assistant for that."));
             } else if self.system.enroll_key() {
-                heading(ui, "Secure Boot is on");
-                quiet(ui, "It can stay on. You will confirm the driver's key once, on a blue screen at the next restart; \
+                heading(ui, t("Secure Boot is on"));
+                quiet(ui, t("It can stay on. You will confirm the driver's key once, on a blue screen at the next restart; \
                            the last page shows how. Fortnite's anti-cheat does not accept computers with a key of their \
-                           own. If you play it, leave this driver out.");
+                           own. If you play it, leave this driver out."));
             }
         }
     }
 
     fn working(&mut self, ui: &mut Ui) {
-        title(ui, if self.removing { "Removing RazerHub" } else { "Installing" });
+        title(ui, if self.removing { t("Removing RazerHub") } else { t("Installing") });
         if self.steps.is_empty() {
-            ui.label("Enter your password in the window that your system opens.");
+            ui.label(t("Enter your password in the window that your system opens."));
         } else {
-            quiet(ui, "This takes a few minutes. You can keep using the computer.");
+            quiet(ui, t("This takes a few minutes. You can keep using the computer."));
         }
         ui.add_space(16.0);
         let plan = if self.removing { vec!["remove"] } else { self.plan() };
@@ -423,7 +441,7 @@ impl Installer {
         if self.log.is_empty() {
             return;
         }
-        if ui.link(RichText::new(if self.show_log { "Hide details" } else { "Show details" }).color(MUTED)).clicked() {
+        if ui.link(RichText::new(if self.show_log { t("Hide details") } else { t("Show details") }).color(MUTED)).clicked() {
             self.show_log = !self.show_log;
         }
         if self.show_log {
@@ -442,30 +460,30 @@ impl Installer {
     fn done(&mut self, ui: &mut Ui) {
         let need = |n: &str| self.needs.iter().any(|x| x == n);
         if need("blue-screen") {
-            title(ui, "One restart to go");
-            ui.label("When the computer restarts it stops at a blue screen, once, and waits 10 seconds for you. \
-                      This is what it will look like:");
+            title(ui, t("One restart to go"));
+            ui.label(t("When the computer restarts it stops at a blue screen, once, and waits 10 seconds for you. \
+                      This is what it will look like:"));
             ui.add_space(8.0);
             blue_screens(ui);
             ui.add_space(6.0);
-            quiet(ui, "Nothing shows while you type the password. Take a photo of this page with your phone. If you miss the blue screen, nothing breaks: \
-                       run this installer again.");
+            quiet(ui, t("Nothing shows while you type the password. Take a photo of this page with your phone. If you miss the blue screen, nothing breaks: \
+                       run this installer again."));
         } else if need("restart") {
-            title(ui, "RazerHub is installed");
-            ui.label("Restart the computer once, so that the new driver starts and you get access to your devices. \
-                      RazerHub will be waiting for you in the system tray.");
+            title(ui, t("RazerHub is installed"));
+            ui.label(t("Restart the computer once, so that the new driver starts and you get access to your devices. \
+                      RazerHub will be waiting for you in the system tray."));
             if self.system.secure_boot && self.system.family == Family::Fedora {
                 ui.add_space(14.0);
-                heading(ui, "Secure Boot is on");
-                quiet(ui, "The driver needs a signature your computer trusts. The assistant takes you through it, \
-                           and leaves the system ready for Fortnite's anti-cheat.");
+                heading(ui, t("Secure Boot is on"));
+                quiet(ui, t("The driver needs a signature your computer trusts. The assistant takes you through it, \
+                           and leaves the system ready for Fortnite's anti-cheat."));
             }
         } else {
-            title(ui, "RazerHub is installed");
-            ui.label("Your devices are ready.");
+            title(ui, t("RazerHub is installed"));
+            ui.label(t("Your devices are ready."));
             if need("login") {
                 ui.add_space(8.0);
-                quiet(ui, "Log out and back in to use key remapping and macros.");
+                quiet(ui, t("Log out and back in to use key remapping and macros."));
             }
         }
         ui.add_space(8.0);
@@ -476,10 +494,10 @@ impl Installer {
     }
 
     fn failed(&mut self, ui: &mut Ui) {
-        title(ui, if self.removing { "RazerHub could not be removed" } else { "The installation stopped" });
+        title(ui, if self.removing { t("RazerHub could not be removed") } else { t("The installation stopped") });
         ui.colored_label(WARN, &self.error);
         ui.add_space(6.0);
-        quiet(ui, "Check your internet connection and that no other program is installing software, then try again.");
+        quiet(ui, t("Check your internet connection and that no other program is installing software, then try again."));
         ui.add_space(8.0);
         self.log(ui);
     }
@@ -492,23 +510,23 @@ impl Installer {
         match self.page {
             Page::Welcome => {
                 if self.system.blocker().is_some() {
-                    if ui.button("Close").clicked() {
+                    if ui.button(t("Close")).clicked() {
                         close(&ctx);
                     }
                     return;
                 }
-                if primary(ui, "Continue") {
+                if primary(ui, t("Continue")) {
                     self.page = Page::Choices;
                 }
-                if self.system.installed.is_some() && ui.button("Remove RazerHub").clicked() {
+                if self.system.installed.is_some() && ui.button(t("Remove RazerHub")).clicked() {
                     self.begin(&ctx, true);
                 }
             }
             Page::Choices => {
-                if primary(ui, "Install") {
+                if primary(ui, t("Install")) {
                     self.begin(&ctx, false);
                 }
-                if ui.button("Back").clicked() {
+                if ui.button(t("Back")).clicked() {
                     self.page = Page::Welcome;
                 }
             }
@@ -516,35 +534,35 @@ impl Installer {
             Page::Done => {
                 let restart = self.needs.iter().any(|n| n == "restart");
                 if restart && self.system.secure_boot && self.system.family == Family::Fedora {
-                    if primary(ui, "Open the Secure Boot assistant") {
+                    if primary(ui, t("Open the Secure Boot assistant")) {
                         user::start(&["secureboot"]);
                         close(&ctx);
                     }
-                    if ui.button("Restart later").clicked() {
+                    if ui.button(t("Restart later")).clicked() {
                         close(&ctx);
                     }
                 } else if restart {
-                    if primary(ui, "Restart now") && !self.demo {
+                    if primary(ui, t("Restart now")) && !self.demo {
                         user::restart_computer();
                     }
-                    if ui.button("Later").clicked() {
+                    if ui.button(t("Later")).clicked() {
                         close(&ctx);
                     }
-                } else if primary(ui, "Open RazerHub") {
+                } else if primary(ui, t("Open RazerHub")) {
                     user::start(&[]);
                     close(&ctx);
                 }
             }
             Page::Failed => {
-                if primary(ui, "Try again") {
+                if primary(ui, t("Try again")) {
                     self.begin(&ctx, self.removing);
                 }
-                if ui.button("Copy the details").clicked() {
+                if ui.button(t("Copy the details")).clicked() {
                     ctx.copy_text(format!("{}\n{}\n\n{}", self.system.pretty, self.error, self.log.join("\n")));
                 }
             }
             Page::Removed => {
-                if primary(ui, "Close") {
+                if primary(ui, t("Close")) {
                     close(&ctx);
                 }
             }
@@ -555,12 +573,12 @@ impl Installer {
 /// The firmware's key manager, page by page, with what to choose.
 fn blue_screens(ui: &mut Ui) {
     let pages: [(&str, &[(&str, bool)], String); 6] = [
-        ("", &[("Press any key to", false), ("perform MOK management", false)], "Press any key".into()),
-        ("", &[("Continue boot", false), ("Enroll MOK", true)], "Choose Enroll MOK".into()),
-        ("", &[("View key 0", false), ("Continue", true)], "Choose Continue".into()),
-        ("Enroll the key(s)?", &[("No", false), ("Yes", true)], "Choose Yes".into()),
-        ("", &[("Password:", false)], format!("Type {MOK_PASSWORD}, Enter")),
-        ("", &[("Reboot", true)], "Choose Reboot".into()),
+        ("", &[("Press any key to", false), ("perform MOK management", false)], t("Press any key").into()),
+        ("", &[("Continue boot", false), ("Enroll MOK", true)], t("Choose Enroll MOK").into()),
+        ("", &[("View key 0", false), ("Continue", true)], t("Choose Continue").into()),
+        ("Enroll the key(s)?", &[("No", false), ("Yes", true)], t("Choose Yes").into()),
+        ("", &[("Password:", false)], tf("Type {password}, Enter", &[("password", MOK_PASSWORD)])),
+        ("", &[("Reboot", true)], t("Choose Reboot").into()),
     ];
     let gap = 10.0;
     let width = ((ui.available_width() - 2.0 * gap) / 3.0).min(190.0);
@@ -621,9 +639,9 @@ impl eframe::App for Installer {
                     Page::Done => self.done(ui),
                     Page::Failed => self.failed(ui),
                     Page::Removed => {
-                        title(ui, "RazerHub was removed");
-                        ui.label("Your profiles are kept in ~/.config/razerhub. If you installed OpenRazer's kernel driver, it \
-                                  stays, since other programs may use it.");
+                        title(ui, t("RazerHub was removed"));
+                        ui.label(t("Your profiles are kept in ~/.config/razerhub. If you installed OpenRazer's kernel driver, it \
+                                  stays, since other programs may use it."));
                     }
                 }});
             });

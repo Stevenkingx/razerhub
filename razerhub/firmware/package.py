@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .. import __version__
+from ..i18n import tr
 from . import FirmwareError
 from .index import SHARE, Entry, numbers
 
@@ -50,7 +51,7 @@ class _FromRazer(urllib.request.HTTPRedirectHandler):
 def _check_address(url: str) -> None:
     parts = urlparse(url)
     if parts.scheme != "https" or parts.hostname != RAZER_HOST:
-        raise FirmwareError("This firmware does not come from Razer's server, so RazerHub will not use it.")
+        raise FirmwareError(tr("This firmware does not come from Razer's server, so RazerHub will not use it."))
 
 
 def stored(entry: Entry) -> Path:
@@ -72,7 +73,7 @@ def fetch(entry: Entry, progress=lambda fraction: None) -> bytes:
         pass
     _check_address(entry.url)
     if not 0 < entry.size <= MAX_EXE:
-        raise FirmwareError("The size of this firmware file is not valid.")
+        raise FirmwareError(tr("The size of this firmware file is not valid."))
     request = urllib.request.Request(entry.url, headers={"User-Agent": f"RazerHub/{__version__}"})
     data = bytearray()
     try:
@@ -81,10 +82,11 @@ def fetch(entry: Entry, progress=lambda fraction: None) -> bytes:
                 data += block
                 progress(min(1.0, len(data) / entry.size))
     except OSError as e:
-        raise FirmwareError(f"The firmware could not be downloaded from Razer ({e}). Nothing was changed.") from e
+        raise FirmwareError(tr("The firmware could not be downloaded from Razer ({reason}). Nothing was changed.",
+                               reason=e)) from e
     if not verified(entry, data):
-        raise FirmwareError("The file Razer's server sent is not the one RazerHub knows. Razer may have replaced it. "
-                            "Nothing was changed.")
+        raise FirmwareError(tr("The file Razer's server sent is not the one RazerHub knows. Razer may have replaced "
+                               "it. Nothing was changed."))
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".part")  # kept, so that an interrupted update can be finished without network
     temporary.write_bytes(data)
@@ -97,7 +99,7 @@ def fetch(entry: Entry, progress=lambda fraction: None) -> bytes:
 def _resources(exe: bytes) -> dict:
     at = exe.find(MARK)
     if at < 0:
-        raise FirmwareError("This is not a Razer firmware updater that RazerHub can read.")
+        raise FirmwareError(tr("This is not a Razer firmware updater that RazerHub can read."))
     at += len(MARK)
     length = struct.unpack_from("<I", exe, at)[0]
     at += 4 + length
@@ -210,7 +212,7 @@ def images(exe: bytes) -> list[Image]:
                 continue
             if (value("VID"), value("BLVID"), value("BLPID"), value("BLVER")) != ("1532", "1532", "110E", "2.0") \
                     or value("BCDPID_BL") != product or value("FWType") != "2":
-                raise FirmwareError("RazerHub does not know how to install this kind of firmware yet.")
+                raise FirmwareError(tr("RazerHub does not know how to install this kind of firmware yet."))
             prefix = f"Dev{n}FWLine"
             total = int(values.get(prefix + "Num", 0))
             start, data = read_hex([str(values[f"{prefix}{i}"]) for i in range(total)])
@@ -221,7 +223,8 @@ def images(exe: bytes) -> list[Image]:
             raise ValueError("empty")
         return found
     except (ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile, UnicodeDecodeError) as e:
-        raise FirmwareError(f"The firmware in this file could not be read ({e}). Nothing was changed.") from e
+        raise FirmwareError(tr("The firmware in this file could not be read ({reason}). Nothing was changed.",
+                               reason=e)) from e
 
 
 def images_for(entry: Entry, exe: bytes) -> dict[int, Image]:
@@ -229,5 +232,5 @@ def images_for(entry: Entry, exe: bytes) -> dict[int, Image]:
     found = {i.product_id: i for i in images(exe)}
     if set(found) != {p.product_id for p in entry.parts} \
             or any(numbers(i.version) != numbers(entry.version) for i in found.values()):
-        raise FirmwareError("This file is for another device or another version. Nothing was changed.")
+        raise FirmwareError(tr("This file is for another device or another version. Nothing was changed."))
     return found

@@ -11,14 +11,15 @@ from PySide6.QtWidgets import (
 )
 
 from .. import remap
+from ..i18n import tr
 from ..remap import ENGINE
 from .widgets import Switch
 
 HYPERSHIFT_KEYS = ["KEY_RIGHTALT", "KEY_RIGHTCTRL", "KEY_CAPSLOCK", "KEY_COMPOSE", "KEY_RIGHTMETA",
                    "KEY_SCROLLLOCK", "KEY_PAUSE"]
-ACTION_TYPES = {"key": "Key / combo", "macro": "Macro", "text": "Text", "command": "Command",
-                "disable": "Disable"}
-LAYER_LABELS = {"base": "Standard", "hypershift": "Hypershift"}
+ACTION_TYPES = {"key": tr("Key / combo"), "macro": tr("Macro"), "text": tr("Text"), "command": tr("Command"),
+                "disable": tr("Disable")}
+LAYER_LABELS = {"base": tr("Standard"), "hypershift": "Hypershift"}
 
 
 class _KeyBlocker(QObject):
@@ -55,7 +56,7 @@ class Capture(QObject):
 class CaptureButton(QPushButton):
     """'Press a key…' button that fills a line edit from the next key on the device."""
 
-    def __init__(self, target: QLineEdit, device: str | None, combo: bool = False, label: str = "Press a key…"):
+    def __init__(self, target: QLineEdit, device: str | None, combo: bool = False, label: str = tr("Press a key…")):
         super().__init__(label)
         self.target, self.device, self.combo, self.label = target, device, combo, label
         self.capture: Capture | None = None
@@ -66,7 +67,7 @@ class CaptureButton(QPushButton):
             self.capture.cancel.set()
             return
         func = remap.capture_combo if self.combo else remap.capture_key
-        self.setText("Waiting… (click to cancel)")
+        self.setText(tr("Waiting… (click to cancel)"))
         self.capture = Capture(self, func, self.device, timeout=10)
         self.capture.done.connect(self._done)
 
@@ -74,7 +75,7 @@ class CaptureButton(QPushButton):
         self.capture = None
         self.setText(self.label)
         if isinstance(result, Exception):
-            QMessageBox.warning(self, "RazerHub", f"Could not read the device:\n{result}")
+            QMessageBox.warning(self, "RazerHub", tr("Could not read the device:\n{reason}", reason=result))
         elif result:
             self.target.setText(" + ".join(result) if isinstance(result, list) else result)
 
@@ -87,7 +88,7 @@ def _parse_keys(text: str) -> list[str]:
 class MappingDialog(QDialog):
     def __init__(self, parent, device: str, cfg: dict, source: str = "", action: dict | None = None):
         super().__init__(parent)
-        self.setWindowTitle("Edit mapping" if source else "Add mapping")
+        self.setWindowTitle(tr("Edit mapping") if source else tr("Add mapping"))
         self.setMinimumWidth(460)
         self.cfg = cfg
         action = action or {"type": "key", "keys": []}
@@ -98,12 +99,12 @@ class MappingDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.source, 1)
         row.addWidget(CaptureButton(self.source, device))
-        form.addRow("Key", row)
+        form.addRow(tr("Key"), row)
 
         self.type = QComboBox()
         for t, label in ACTION_TYPES.items():
             self.type.addItem(label, t)
-        form.addRow("Action", self.type)
+        form.addRow(tr("Action"), self.type)
 
         self.pages = QStackedWidget()
         # key / combo
@@ -113,7 +114,7 @@ class MappingDialog(QDialog):
         self.keys = QLineEdit(" + ".join(action.get("keys", [])))
         self.keys.setPlaceholderText("KEY_LEFTCTRL + KEY_C")
         lay.addWidget(self.keys, 1)
-        lay.addWidget(CaptureButton(self.keys, None, combo=True, label="Record combo…"))  # any keyboard
+        lay.addWidget(CaptureButton(self.keys, None, combo=True, label=tr("Record combo…")))  # any keyboard
         self.pages.addWidget(w)
         # macro
         w = QWidget()
@@ -131,12 +132,12 @@ class MappingDialog(QDialog):
         self.pages.addWidget(w)
         # text, command, disable
         self.text = QLineEdit(action.get("text", ""))
-        self.text.setPlaceholderText("Text to type (US layout, ASCII)")
+        self.text.setPlaceholderText(tr("Text to type (US layout, ASCII)"))
         self.pages.addWidget(self.text)
         self.command = QLineEdit(action.get("command", ""))
         self.command.setPlaceholderText("razerhub set webcam view_preset 2")
         self.pages.addWidget(self.command)
-        self.pages.addWidget(QLabel("The key does nothing."))
+        self.pages.addWidget(QLabel(tr("The key does nothing.")))
         form.addRow("", self.pages)
 
         self.type.currentIndexChanged.connect(self.pages.setCurrentIndex)
@@ -159,25 +160,26 @@ class MappingDialog(QDialog):
     def _build(self) -> tuple[str, dict]:
         src = _parse_keys(self.source.text())
         if len(src) != 1 or remap.code(src[0]) is None:
-            raise ValueError("Choose a single source key.")
+            raise ValueError(tr("Choose a single source key."))
         t = self.type.currentData()
         if t == "key":
             keys = _parse_keys(self.keys.text())
             bad = [k for k in keys if remap.code(k) is None]
             if not keys or bad:
-                raise ValueError(f"Unknown key names: {', '.join(bad)}" if bad else "Enter at least one key.")
+                raise ValueError(tr("Unknown key names: {names}", names=", ".join(bad)) if bad else
+                                 tr("Enter at least one key."))
             return src[0], {"type": "key", "keys": keys}
         if t == "macro":
             if not self.macro.currentText():
-                raise ValueError("Record a macro first.")
+                raise ValueError(tr("Record a macro first."))
             return src[0], {"type": "macro", "macro": self.macro.currentText(), "mode": self.mode.currentData()}
         if t == "text":
             if not self.text.text():
-                raise ValueError("Enter the text to type.")
+                raise ValueError(tr("Enter the text to type."))
             return src[0], {"type": "text", "text": self.text.text()}
         if t == "command":
             if not self.command.text().strip():
-                raise ValueError("Enter a command.")
+                raise ValueError(tr("Enter a command."))
             return src[0], {"type": "command", "command": self.command.text().strip()}
         return src[0], {"type": "disable"}
 
@@ -201,12 +203,12 @@ class RecordDialog(QDialog):
 
     def __init__(self, parent, device: str | None):
         super().__init__(parent)
-        self.setWindowTitle("Record macro")
+        self.setWindowTitle(tr("Record macro"))
         self.steps: list | None = None
         lay = QVBoxLayout(self)
-        self.label = QLabel("Recording… type your macro, then press Esc to stop.")
+        self.label = QLabel(tr("Recording… type your macro, then press Esc to stop."))
         lay.addWidget(self.label)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(tr("Cancel"))
         cancel.clicked.connect(self.reject)
         lay.addWidget(cancel, 0, Qt.AlignRight)
         self.capture = Capture(self, remap.record_macro, device, timeout=120)
@@ -214,7 +216,7 @@ class RecordDialog(QDialog):
 
     def _done(self, result):
         if isinstance(result, Exception):
-            QMessageBox.warning(self, "RazerHub", f"Could not read the device:\n{result}")
+            QMessageBox.warning(self, "RazerHub", tr("Could not read the device:\n{reason}", reason=result))
             self.reject()
         elif self.isVisible():
             self.steps = result
@@ -238,27 +240,27 @@ class RemapEditor(QFrame):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
-        title = QLabel("Remapping")
+        title = QLabel(tr("Remapping"))
         title.setObjectName("cardTitle")
         outer.addWidget(title)
 
         top = QHBoxLayout()
-        self.enabled = Switch("Enabled")
+        self.enabled = Switch(tr("Enabled"))
         self.enabled.setChecked(bool(self.dcfg["enabled"]))
         self.enabled.toggled.connect(self._set_enabled)
         top.addWidget(self.enabled)
-        top.addSpacing(16)
-        top.addWidget(QLabel("Hypershift key"))
+        top.addSpacing(4)
+        top.addWidget(QLabel(tr("Hypershift key")))
         self.hs = QComboBox()
-        self.hs.addItem("None", None)
+        self.hs.addItem(tr("None"), None)
         hs_keys = HYPERSHIFT_KEYS + [k for k in [self.dcfg["hypershift_key"]] if k and k not in HYPERSHIFT_KEYS]
         for k in hs_keys:
             self.hs.addItem(remap.pretty(k), k)
         self.hs.setCurrentIndex(max(0, self.hs.findData(self.dcfg["hypershift_key"])))
         self.hs.activated.connect(self._set_hypershift)
         top.addWidget(self.hs)
-        top.addSpacing(16)
-        top.addWidget(QLabel("Layer"))
+        top.addSpacing(4)
+        top.addWidget(QLabel(tr("Layer")))
         self.layer = QComboBox()
         for k, label in LAYER_LABELS.items():
             self.layer.addItem(label, k)
@@ -268,7 +270,7 @@ class RemapEditor(QFrame):
         outer.addLayout(top)
 
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Key", "Action"])
+        self.table.setHorizontalHeaderLabels([tr("Key"), tr("Action")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().hide()
@@ -278,16 +280,16 @@ class RemapEditor(QFrame):
         self.table.setMinimumHeight(160)
         self.table.doubleClicked.connect(lambda _: self._edit())
         outer.addWidget(self.table)
-        outer.addLayout(self._buttons(("Add", self._add), ("Edit", self._edit), ("Remove", self._remove)))
+        outer.addLayout(self._buttons((tr("Add"), self._add), (tr("Edit"), self._edit), (tr("Remove"), self._remove)))
 
-        mt = QLabel("Macros")
+        mt = QLabel(tr("Macros"))
         mt.setObjectName("cardTitle")
         outer.addWidget(mt)
         self.macro_list = QListWidget()
         self.macro_list.setMaximumHeight(120)
         outer.addWidget(self.macro_list)
-        outer.addLayout(self._buttons(("Record", self._record), ("Rename", self._rename),
-                                      ("Delete", self._delete_macro)))
+        outer.addLayout(self._buttons((tr("Record"), self._record), (tr("Rename"), self._rename),
+                                      (tr("Delete"), self._delete_macro)))
 
         self.status = QLabel()
         self.status.setObjectName("subtitle")
@@ -329,17 +331,17 @@ class RemapEditor(QFrame):
     def _update_status(self):
         mapped = any(self.dcfg["layers"].values())
         if ENGINE.error:
-            self.status.setText(f"Remap engine stopped: {ENGINE.error}")
+            self.status.setText(tr("Remap engine stopped: {error}", error=ENGINE.error))
         elif not self.dcfg["enabled"]:
-            self.status.setText("Remapping is off for this device.")
+            self.status.setText(tr("Remapping is off for this device."))
         elif not mapped:
-            self.status.setText("Add a mapping to start remapping.")
+            self.status.setText(tr("Add a mapping to start remapping."))
         elif ENGINE.is_active(self.device):
-            self.status.setText("Active. Unmapped keys work as usual.")
+            self.status.setText(tr("Active. Unmapped keys work as usual."))
         elif ENGINE.running:
-            self.status.setText("Waiting for the device (release all keys, or it is not connected).")
+            self.status.setText(tr("Waiting for the device (release all keys, or it is not connected)."))
         else:
-            self.status.setText("Saved. The remap engine is not running.")
+            self.status.setText(tr("Saved. The remap engine is not running."))
 
     def _refresh_table(self):
         m = self._mapping()
@@ -357,7 +359,7 @@ class RemapEditor(QFrame):
         self.macro_list.clear()
         for name, steps in sorted(remap.macros(self.cfg).items()):
             n = sum(1 for s in steps if s.get("t") == "down")
-            item = QListWidgetItem(f"{name}  ·  {n} key press{'es' if n != 1 else ''}")
+            item = QListWidgetItem(tr("{name}, {n} keys", name=name, n=n))
             item.setData(Qt.UserRole, name)
             self.macro_list.addItem(item)
 
@@ -390,7 +392,7 @@ class RemapEditor(QFrame):
             return
         new_src, action = dlg.result_source, dlg.result_action
         if new_src == self.dcfg["hypershift_key"]:
-            QMessageBox.warning(self, "RazerHub", "That key is the Hypershift key.")
+            QMessageBox.warning(self, "RazerHub", tr("That key is the Hypershift key."))
             return
         if src and src != new_src:
             m.pop(src, None)
@@ -409,7 +411,8 @@ class RemapEditor(QFrame):
         dlg = RecordDialog(self, None)  # any keyboard, so macros can be recorded from a mouse page too
         if dlg.exec() != QDialog.Accepted or not dlg.steps:
             return
-        name, ok = QInputDialog.getText(self, "Save macro", "Macro name:", text=f"Macro {len(remap.macros(self.cfg)) + 1}")
+        name, ok = QInputDialog.getText(self, tr("Save macro"), tr("Macro name:"), text=
+                                        tr("Macro {n}", n=len(remap.macros(self.cfg)) + 1))
         if ok and name.strip():
             remap.macros(self.cfg)[name.strip()] = dlg.steps
             self._save()
@@ -423,13 +426,13 @@ class RemapEditor(QFrame):
         old = self._selected_macro()
         if not old:
             return
-        new, ok = QInputDialog.getText(self, "Rename macro", "New name:", text=old)
+        new, ok = QInputDialog.getText(self, tr("Rename macro"), tr("New name:"), text=old)
         new = new.strip()
         all_macros = remap.macros(self.cfg)
         if not ok or not new or new == old:
             return
         if new in all_macros:
-            QMessageBox.warning(self, "RazerHub", f"A macro named '{new}' already exists.")
+            QMessageBox.warning(self, "RazerHub", tr("A macro named '{new}' already exists.", new=new))
             return
         all_macros[new] = all_macros.pop(old)
         self._save(rebind=(old, new))
@@ -440,7 +443,8 @@ class RemapEditor(QFrame):
         name = self._selected_macro()
         if not name:
             return
-        if QMessageBox.question(self, "RazerHub", f"Delete macro '{name}'? Keys bound to it will be unbound.") \
+        if QMessageBox.question(self, "RazerHub", tr("Delete macro '{name}'? Keys bound to it will be unbound.",
+                                                     name=name)) \
                 != QMessageBox.Yes:
             return
         remap.macros(self.cfg).pop(name, None)

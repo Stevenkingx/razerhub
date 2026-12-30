@@ -8,6 +8,7 @@
   razerhub profile <device> list|save NAME|load NAME|delete NAME
   razerhub apply                   re-apply each device's active profile
   razerhub view N                  recall Kiyo view preset N (bind it to a keyboard shortcut)
+  razerhub language [es]           language of the windows and popups ("system" follows the desktop)
   razerhub osd [--demo]            volume on-screen display (the tray starts it)
   razerhub watch                   apply active profiles whenever a device is plugged in
   razerhub secureboot              Secure Boot & anti-cheat assistant (signed drivers, Fedora)
@@ -23,7 +24,7 @@ import argparse
 import sys
 import time
 
-from . import profiles
+from . import i18n, profiles
 from .devices.base import Device
 from .registry import discover_all
 
@@ -112,6 +113,7 @@ def secureboot(a) -> None:
 
         from .secureboot import flow, report, system
 
+        i18n.use("en")  # what the terminal prints is English
         p = system.probe()
         step = flow.current(p, flow.UserState.load())
         print(json.dumps(report.as_dict(p, step), indent=2) if a.json else report.as_text(p, step))
@@ -187,6 +189,8 @@ def main(argv=None) -> None:
     s = sub.add_parser("firmware", help="installed and published firmware versions")
     s.add_argument("action", nargs="?", choices=["inspect"], help="look inside one of Razer's updaters")
     s.add_argument("file", nargs="?")
+    s = sub.add_parser("language", help="the language of the windows and popups; without a code, what it is now")
+    s.add_argument("code", nargs="?", choices=["system", *i18n.available()])
     a = p.parse_args(argv)
     if a.cmd == "firmware" and bool(a.action) != bool(a.file):
         p.error("firmware inspect needs a file")
@@ -195,6 +199,10 @@ def main(argv=None) -> None:
         from .gui.app import main as gui
 
         return gui(tray=a.tray)
+    if a.cmd == "language":
+        if a.code:
+            profiles.set_setting("language", "" if a.code == "system" else a.code)
+        return print(i18n.language())
     if a.cmd == "watch":
         return watch()
     if a.cmd == "osd":

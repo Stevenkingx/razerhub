@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["RAZERHUB_LANGUAGE"] = "en"  # the tests look for the English texts
 
 from razerhub.firmware import FirmwareError, bootloader, index, package  # noqa: E402
 from razerhub.firmware.bootloader import Interrupted  # noqa: E402
@@ -254,15 +255,20 @@ class IndexTest(Quick):
         now = time.time()
         self.assertTrue(index.due(now))
         self.assertTrue(index.check(lambda: None))
+        self.assertTrue(index.due(now))  # nobody has been told yet
+        index.looked(True)
         self.assertFalse(index.due(now + 6 * index.DAY))
         self.assertTrue(index.due(now + 7 * index.DAY + 60))
         self.settings["firmware_check"] = False
         self.assertFalse(index.due(now + 30 * index.DAY))
+        self.settings.update(firmware_check=True, firmware_looked_by="0.0.1")
+        self.assertTrue(index.due(now))  # a new RazerHub looks at once
 
     def test_without_network_it_tries_the_next_day(self):
         def offline():
             raise OSError
         self.assertFalse(index.check(offline))
+        index.looked(False)
         self.assertFalse(index.due(time.time() + 3600))
         self.assertTrue(index.due(time.time() + index.DAY + 60))
 
@@ -281,13 +287,14 @@ class IndexTest(Quick):
         usb = [mock.Mock(product_id=p) for p in have]
         with mock.patch.object(index, "entries", lambda: {"mouse": entry()}), \
                 mock.patch.object(index, "plugged_in", lambda: usb):
-            found = index.offers(read=lambda _e, p, _d: have[p.product_id])
+            found = index.look(read=lambda _e, p, _d: have[p.product_id])[0]
             self.assertEqual([o.installed for o in found], [have])
             self.assertEqual(index.to_announce(found), found)
             index.silence(entry())
             self.assertEqual(index.to_announce(found), [])
             have[0xAA] = "3.00.01"
-            self.assertEqual(index.offers(read=lambda _e, p, _d: have[p.product_id]), [])
+            behind, current = index.look(read=lambda _e, p, _d: have[p.product_id])
+            self.assertEqual((behind, [o.installed for o in current]), ([], [have]))
 
     def test_news_again_when_it_can_be_installed(self):
         index.silence(entry(tested=False))
@@ -372,6 +379,23 @@ class WindowTest(Quick):
             percents = [n for n, _ in part]
             self.assertEqual((percents[0], percents[-1], percents), (0, 100, sorted(percents)))
         self.assertEqual(type(w).working, 0)
+
+    def test_the_same_version_again(self):
+        from razerhub.gui.firmware import FirmwareWindow
+
+        self.dongle.version = self.mouse.version = "3.00.01"
+        w = FirmwareWindow(entry(), {0xAB: "3.00.01", 0xAA: "3.00.01"}, SimulatedBus(self.dongle, self.mouse), EXE)
+        self.addCleanup(w.deleteLater)
+        w.show()
+        self.assertIsNone(self.button(w, "Skip this version"))
+        self.agree(w)
+        self.button(w, "Start").click()
+        for part in ("Update the wireless dongle", "Update the mouse"):
+            self.until(lambda: self.button(w, part))
+            self.button(w, part).click()
+        self.until(lambda: self.button(w, "Close") and not w.busy)
+        for device in (self.dongle, self.mouse):  # really erased, written and started
+            self.assertEqual((device.log.count("10/01"), device.log.count("10/05"), device.intact), (1, 1, True))
 
     def test_interrupted_then_finished(self):
         self.dongle.version = "3.00.01"

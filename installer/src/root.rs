@@ -1,6 +1,6 @@
 //! The part that runs as administrator: `razerhub-installer root install|uninstall [options]`.
 //! It reports to the window (or terminal) that started it, one JSON object per line.
-use crate::system::{self, Family, System, has, ok, output, read};
+use crate::{lang::{self, t, tf}, system::{self, Family, System, has, ok, output, read}};
 use serde_json::json;
 use std::{
     fs,
@@ -79,7 +79,7 @@ impl Root {
         };
         self.sh(&[base, names].concat()).map_err(|e| {
             if self.system.family == Family::Arch {
-                format!("{e}. Update your system first (sudo pacman -Syu), restart and try again.")
+                tf("{reason}. Update your system first (sudo pacman -Syu), restart and try again.", &[("reason", &e)])
             } else {
                 e
             }
@@ -250,7 +250,7 @@ impl Root {
                 self.sh(&["python3", "-m", "venv", "--clear", "--system-site-packages", &format!("{PREFIX}/venv")])?;
                 self.sh(&[&venv, "-m", "pip", "install", "--disable-pip-version-check", "--progress-bar", "off", "PySide6_Addons>=6.5"])?;
                 if !ok(&venv, &["-c", qt]) {
-                    return Err(format!("Qt for Python does not start: {}", self.why(&venv, qt)));
+                    return Err(tf("Qt for Python does not start: {reason}", &[("reason", &self.why(&venv, qt))]));
                 }
             }
             venv
@@ -304,7 +304,7 @@ impl Root {
     fn enroll_key(&self) -> Result<bool> {
         let keys = ["/var/lib/shim-signed/mok/MOK.der", "/var/lib/dkms/mok.pub"];
         let Some(key) = keys.iter().find(|k| Path::new(k).exists()) else {
-            return Err("the key that signs the driver was not found".into());
+            return Err(t("the key that signs the driver was not found").into());
         };
         let state = output("mokutil", &["--test-key", key]);
         if state.contains("already enrolled") {
@@ -346,6 +346,7 @@ fn asking_user() -> Option<String> {
 
 pub fn main(args: &[String]) -> i32 {
     let has_flag = |f: &str| args.iter().any(|a| a == f);
+    lang::set(args.iter().skip_while(|a| *a != "--language").nth(1).map_or("en", String::as_str));
     let root = Root { system: System::probe(), dry: has_flag("--dry-run") };
     if !root.dry && output("id", &["-u"]) != "0" {
         eprintln!("This part needs administrator rights.");
@@ -365,7 +366,7 @@ pub fn main(args: &[String]) -> i32 {
     if let Some(reason) = root.system.blocker() {
         return fail(reason.into());
     }
-    let Some(user) = asking_user() else { return fail("could not tell which user is installing".into()) };
+    let Some(user) = asking_user() else { return fail(t("could not tell which user is installing").into()) };
     let openrazer = has_flag("--openrazer");
 
     say("step", "dependencies");
@@ -380,11 +381,11 @@ pub fn main(args: &[String]) -> i32 {
             // Package managers also report an error when only the driver could not be built.
             let release = output("uname", &["-r"]);
             if !ok("modinfo", &["-k", &release, "razermouse"]) {
-                say("warning", &format!("OpenRazer is installed, but its driver could not be built for the kernel in use \
-                                         ({release}). Update your system, restart, and run this installer again."));
+                say("warning", &tf("OpenRazer is installed, but its driver could not be built for the kernel in use ({release}). \
+                                     Update your system, restart, and run this installer again.", &[("release", &release)]));
             }
         } else if let Err(e) = result {
-            say("warning", &format!("OpenRazer could not be installed. {e}"));
+            say("warning", &tf("OpenRazer could not be installed. {reason}", &[("reason", &e)]));
         }
     }
     say("step", "application");
@@ -407,7 +408,7 @@ pub fn main(args: &[String]) -> i32 {
                     restart = true;
                 }
                 Ok(false) => {}
-                Err(e) => say("warning", &format!("Secure Boot could not be prepared: {e}")),
+                Err(e) => say("warning", &tf("Secure Boot could not be prepared: {reason}", &[("reason", &e)])),
             }
         }
         if restart {

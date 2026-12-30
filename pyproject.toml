@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "razerhub"
-version = "0.2.0"
+version = "0.3.0"
 description = "Configure Razer webcams, headsets, keyboards and mice on Linux"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
@@ -17,7 +17,7 @@ hotplug = ["pyudev"]
 razerhub = "razerhub.cli:main"
 
 [tool.setuptools.package-data]
-razerhub = ["assets/**/*", "secureboot/data/*", "data/*"]
+razerhub = ["assets/**/*", "secureboot/data/*", "data/*", "locale/*.json"]
 
 [tool.setuptools.packages.find]
 include = ["razerhub*"]

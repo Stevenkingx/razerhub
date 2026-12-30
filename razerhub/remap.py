@@ -31,6 +31,7 @@ import evdev
 from evdev import ecodes
 
 from . import profiles
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -104,16 +105,20 @@ def pretty(name: str) -> str:
 def describe(action: Action, cfg: dict | None = None) -> str:
     t = action.get("type")
     if t == "key":
-        return "Key: " + " + ".join(pretty(k) for k in action.get("keys", []))
+        keys = " + ".join(pretty(k) for k in action.get("keys", []))
+        return tr("Key: {keys}", keys=keys)
     if t == "macro":
-        return f"Macro: {action.get('macro')} ({MACRO_MODES.get(action.get('mode', 'once'), '?').lower()})"
+        name, mode = action.get("macro"), MACRO_MODES.get(action.get("mode", "once"), "?")
+        return tr("Macro: {name} ({mode})", name=name, mode=tr(mode))
     if t == "text":
-        return f"Text: {action.get('text', '')!r}"
+        typed = action.get("text", "")
+        return tr("Text: {typed!r}", typed=typed)
     if t == "command":
-        return f"Command: {action.get('command', '')}"
+        command = action.get("command", "")
+        return tr("Command: {command}", command=command)
     if t == "disable":
-        return "Disabled"
-    return f"Unknown ({t})"
+        return tr("Disabled")
+    return tr("Unknown ({t})", t=t)
 
 
 _PUNCT = {"`": "GRAVE", "-": "MINUS", "=": "EQUAL", "[": "LEFTBRACE", "]": "RIGHTBRACE",

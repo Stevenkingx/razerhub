@@ -557,7 +557,8 @@ def discover() -> list[Device]:
     from .. import catalog
 
     for usb in catalog.plugged_in():
-        if usb.kind != "headset" or usb.product_id in SUPPORTED or usb.product_id in catalog.openrazer_devices():
+        if usb.kind != "headset" or usb.product_id in SUPPORTED or usb.product_id in catalog.ON_CABLE \
+                or usb.product_id in catalog.openrazer_devices():
             continue
         h = next((h for h in enumerate_hidraw(RAZER_VID, usb.product_id) if 0xFF14 in h.usage_pages), None)
         if h is None:

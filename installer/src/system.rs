@@ -1,4 +1,5 @@
 //! What computer this is and which Razer devices are plugged into it. Only reads.
+use crate::lang::t;
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -93,15 +94,23 @@ pub fn kind_of(interfaces: &[(String, String)]) -> &'static str {
     }
 }
 
+/// A wireless headset is a second USB device while its cable is in: (product, its dongle). See razerhub/catalog.py.
+const ON_CABLE: [(&str, &str); 1] = [("0573", "0574")];
+
 pub fn devices(root: &Path) -> Vec<Razer> {
     let catalog = catalog();
     let mut found: Vec<Razer> = Vec::new();
     let Ok(entries) = fs::read_dir(root) else { return found };
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     paths.sort();
-    for dir in paths.iter().filter(|d| read(d.join("idVendor")) == "1532") {
+    paths.retain(|d| read(d.join("idVendor")) == "1532");
+    let products: Vec<_> = paths.iter().map(|d| read(d.join("idProduct"))).collect();
+    for (dir, product) in paths.iter().zip(&products) {
+        if ON_CABLE.iter().any(|(cable, dongle)| product == cable && products.iter().any(|p| p == dongle)) {
+            continue;
+        }
         let port = dir.file_name().unwrap().to_string_lossy().to_string();
-        let known = &catalog[read(dir.join("idProduct"))];
+        let known = &catalog[product];
         let interfaces: Vec<_> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
             .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(&format!("{port}:")))
             .map(|p| (read(p.join("bInterfaceClass")), read(p.join("bInterfaceProtocol")))).collect();
@@ -151,10 +160,10 @@ impl System {
     /// Why RazerHub cannot be installed here, if so.
     pub fn blocker(&self) -> Option<&'static str> {
         if self.immutable {
-            Some("This system keeps its own files read-only, and RazerHub's installer does not support that yet.")
+            Some(t("This system keeps its own files read-only, and RazerHub's installer does not support that yet."))
         } else if self.family == Family::Unknown {
-            Some("The installer knows Fedora, Ubuntu, Debian, Arch, openSUSE and the distributions based on them. \
-                  This one is not among them.")
+            Some(t("The installer knows Fedora, Ubuntu, Debian, Arch, openSUSE and the distributions based on them. \
+                    This one is not among them."))
         } else {
             None
         }
@@ -200,10 +209,12 @@ mod tests {
         add("1-1", "1532", "00ab", "Razer Basilisk V3 Pro", "03");
         add("1-2", "1532", "00aa", "Razer Basilisk V3 Pro", "03");
         add("1-3", "1532", "0e0b", "Razer Kiyo V2", "0e");
+        add("1-5", "1532", "0574", "Razer Barracuda X Chroma", "01");
+        add("1-6", "1532", "0573", "Barracuda X Chroma USB", "03");
         add("1-4", "046d", "c332", "Something else", "03");
         let found = devices(&root);
         fs::remove_dir_all(&root).unwrap();
-        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found.len(), 3, "{found:?}");
         assert_eq!(found[0].kind, "mouse");
         assert_eq!(found[1].kind, "webcam");
     }

@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from .devices.base import Device
+from .i18n import tr
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "razerhub"
 
@@ -39,8 +40,10 @@ def load(device: Device, name: str) -> list[str]:
     set_active(device, name)
     errors = device.apply(data["values"])
     color = data["values"].get("color")
-    suffix = f" ({len(errors)} settings failed)" if errors else ""
-    notify(device.name, f"Profile '{name}' applied{suffix}", tuple(color) if color else None)
+    failed = len(errors)
+    notify(device.name, tr("Profile '{name}' applied ({failed} settings failed)", name=name, failed=failed) if failed
+           else tr("Profile '{name}' applied", name=name),
+           tuple(color) if color else None)
     return errors
 
 

@@ -9,6 +9,8 @@ import json
 import os
 import socket
 
+from .i18n import tr
+
 
 def socket_path() -> str:
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/razerhub-{os.getuid()}"
@@ -66,7 +68,7 @@ def notify_feature(device, feature) -> None:
     if feature.kind == "color":
         color, shown = value, "#%02x%02x%02x" % tuple(value)
     elif feature.kind == "choice":
-        shown = feature.options.get(value, value)
+        shown = tr(str(feature.options.get(value, value)))
     else:
         shown = f"{value}{feature.unit}"
     if color is None:
@@ -74,4 +76,4 @@ def notify_feature(device, feature) -> None:
             color = device.feature("color").read()
         except Exception:
             pass
-    notify(device.name, f"{feature.label}: {shown}", color)
+    notify(device.name, f"{tr(feature.label)}: {shown}", color)

@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from functools import reduce
@@ -15,6 +16,8 @@ from urllib.parse import parse_qs, urlparse
 from razerhub import catalog, direct, dpi, profiles
 from razerhub.devices import headset, kiyo
 from razerhub.devices.openrazer_bridge import OpenRazerDevice
+
+os.environ["RAZERHUB_LANGUAGE"] = "en"  # the tests look for the English texts
 
 
 class CatalogTest(unittest.TestCase):
@@ -39,6 +42,20 @@ class CatalogTest(unittest.TestCase):
                 (d / "product").write_text(name + "\n")
             found = catalog.plugged_in(Path(tmp))
         self.assertEqual([(u.product_id, u.kind) for u in found], [(0x84, "mouse")])
+
+    def test_headset_on_its_cable_is_not_a_second_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for port, pid, name in (("1-1", "0573", "Barracuda X Chroma USB"), ("1-2", "0574", "Razer Barracuda X Chroma")):
+                d = Path(tmp) / port
+                d.mkdir()
+                (d / "idVendor").write_text("1532\n")
+                (d / "idProduct").write_text(pid + "\n")
+                (d / "product").write_text(name + "\n")
+            self.assertEqual([u.product_id for u in catalog.plugged_in(Path(tmp))], [0x574])
+            (Path(tmp) / "1-2/idVendor").write_text("046d\n")  # without the dongle
+            alone = catalog.plugged_in(Path(tmp))
+        self.assertEqual([(u.name, u.kind) for u in alone], [("Razer Barracuda X Chroma", "headset")])
+        self.assertEqual(catalog.need(0x573).title, "Plug in its dongle")
 
     def test_reasons_come_in_order(self):
         unknown = next(p for p in range(0xF000, 0xFFFF) if p not in catalog.openrazer_devices())

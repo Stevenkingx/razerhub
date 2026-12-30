@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from ..i18n import tr
 from .art import DETAIL, DRAWINGS, Lamps, _body, _rounded, draw_filling
 from .theme import ACCENT, LINE, MUTED, TEXT, display_font
 
@@ -79,7 +80,7 @@ def _dongle(p: QPainter, t: float, connected: bool) -> None:
     p.setPen(Qt.NoPen)
     p.setBrush(QColor(ACCENT if connected or t > 0.5 else MUTED))
     p.drawEllipse(QPointF(tip - 50, y), 3.5, 3.5)
-    _words(p, 290, "Dongle connected" if connected else "Plug the dongle in")
+    _words(p, 290, tr("Dongle connected") if connected else tr("Plug the dongle in"))
 
 
 def _switch_and_cable(p: QPainter, t: float, connected: bool) -> None:
@@ -98,10 +99,10 @@ def _switch_and_cable(p: QPainter, t: float, connected: bool) -> None:
     p.setBrush(QColor(TEXT))
     p.drawEllipse(QPointF(122 + 56 * moved, 76), 11, 11)
     p.setFont(display_font(11))
-    for text, x, lit in (("ON", 122, moved < 0.5), ("OFF", 178, moved >= 0.5)):
+    for text, x, lit in ((tr("ON"), 122, moved < 0.5), (tr("OFF"), 178, moved >= 0.5)):
         p.setPen(QColor(ACCENT if lit else MUTED))
         p.drawText(QRectF(x - 25, 38, 50, 18), Qt.AlignCenter, text)
-    _words(p, 160, "Switch it off", 1)
+    _words(p, 160, tr("Switch it off"), 1)
     # 2: the front of the mouse, with the cable going in
     y, x = 282.0, 168.0
     _body(p, _rounded(x, y - 58, 210, 116, 52), "#2c302c", "#1b1e1b")
@@ -125,7 +126,7 @@ def _switch_and_cable(p: QPainter, t: float, connected: bool) -> None:
     if lit:
         _halo(p, shell)
     _body(p, shell, "#3d423c", "#1c1f1c")
-    _words(p, 372, "Cable connected" if connected else "Connect the cable", 2)
+    _words(p, 372, tr("Cable connected") if connected else tr("Connect the cable"), 2)
 
 
 SCENES = {"dongle": _dongle, "switch-and-cable": _switch_and_cable}
@@ -148,8 +149,9 @@ class UpdateArt(QWidget):
         self.scene, self.connected, self.fraction = scene if scene in SCENES else "", False, 0.0
         self.started = time.monotonic()
         self.timer.start() if self.scene else self.timer.stop()
-        self.setAccessibleName({"dongle": "The dongle goes into a USB port of the computer",
-                                "switch-and-cable": "First the switch underneath goes to off, then the cable is connected"}
+        self.setAccessibleName({"dongle": tr("The dongle goes into a USB port of the computer"),
+                                "switch-and-cable": tr("First the switch underneath goes to off, then the cable is "
+                                                       "connected")}
                                .get(self.scene, ""))
         self.update()
 

@@ -19,6 +19,7 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from ..i18n import tr
 from . import registry, system
 from .system import Probe
 
@@ -164,7 +165,7 @@ def plan(p: Probe, sets: list[str] | None = None, prefer_latest: bool = False) -
     missing = sets if sets is not None else needs(p).sets
     pl = Plan(sets=everything)
     if not everything:
-        pl.problem = "There is no driver on this computer that RazerHub can replace."
+        pl.problem = tr("There is no driver on this computer that RazerHub can replace.")
         return pl
     if missing and not prefer_latest:
         # The usual case: the running kernel is covered, fetch only what is not signed yet.
@@ -173,7 +174,7 @@ def plan(p: Probe, sets: list[str] | None = None, prefer_latest: bool = False) -
             pl.kernel, pl.offer, pl.sets = p.kernel, offer, missing
     latest = "" if pl.offer else registry.latest_kernel(p.fedora, everything)
     if latest is None:
-        pl.problem = f"Universal Blue does not publish signed drivers for Fedora {p.fedora} (yet)."
+        pl.problem = tr("Universal Blue does not publish signed drivers for Fedora {fedora} (yet).", fedora=p.fedora)
         return pl
     # Another kernel needs every driver, not only the missing ones.
     installed = system.installed_kernels()
@@ -186,8 +187,9 @@ def plan(p: Probe, sets: list[str] | None = None, prefer_latest: bool = False) -
             pl.kernel, pl.offer, pl.install_kernel = kernel, offer, kernel not in installed
             break
     if not pl.offer:
-        pl.problem = (f"Signed drivers for kernel {p.kernel} are not published yet (the newest are for {latest}). "
-                      "Universal Blue usually catches up within a day or two; try again then.")
+        pl.problem = (tr("Signed drivers for kernel {kernel} are not published yet (the newest are for {latest}). "
+                         "Universal Blue usually catches up within a day or two; try again then.", kernel=p.kernel,
+                         latest=latest))
         return pl
     wanted = pl.offer.versions.get("nvidia", "")
     have = (system.rpm_version("xorg-x11-drv-nvidia") or p.sets["nvidia"].version) if "nvidia" in pl.sets else ""
@@ -195,8 +197,9 @@ def plan(p: Probe, sets: list[str] | None = None, prefer_latest: bool = False) -
         if in_repos(f"xorg-x11-drv-nvidia-{wanted}"):
             pl.nvidia_upgrade = wanted
         else:
-            pl.problem = (f"The signed NVIDIA module is version {wanted}, but this computer has driver {have} and "
-                          f"{wanted} is not in its repositories. Try again in a day or two.")
+            pl.problem = (tr("The signed NVIDIA module is version {wanted}, but this computer has driver {have} and "
+                             "{wanted} is not in its repositories. Try again in a day or two.", wanted=wanted,
+                             have=have))
     return pl
 
 

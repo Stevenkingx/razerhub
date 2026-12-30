@@ -66,6 +66,19 @@ pub fn finish(at_login: bool, icon: bool, openrazer: bool) -> Result<(), String>
     Ok(())
 }
 
+/// What was chosen in the settings of a RazerHub that is already here.
+pub fn saved_language() -> Option<String> {
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(config().join("razerhub/state.json")).ok()?).ok()?;
+    state["settings"]["language"].as_str().filter(|c| !c.is_empty()).map(String::from)
+}
+
+/// The application speaks what was chosen in the installer; it follows the system when that is the system's language.
+pub fn language(code: &str) {
+    let system = crate::lang::of_system(|v| std::env::var(v).ok());
+    let code = if code == system { "system" } else { code };
+    let _ = Command::new("/usr/local/bin/razerhub").args(["language", code]).output();
+}
+
 /// Profiles in ~/.config/razerhub stay.
 pub fn remove() {
     stop_running();

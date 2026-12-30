@@ -117,6 +117,8 @@ def due(now: float | None = None) -> bool:
     """Once a week; the day after when the last attempt had no network."""
     if not profiles.setting("firmware_check", True):
         return False
+    if profiles.setting("firmware_looked_by", "") != __version__:
+        return True  # a new RazerHub may know more devices, or how to install what the old one could not
     now = time.time() if now is None else now
     checked, tried = (float(profiles.setting(k, 0) or 0) for k in ("firmware_checked", "firmware_tried"))
     if checked > now or tried > now:  # the clock was wrong back then
@@ -126,14 +128,20 @@ def due(now: float | None = None) -> bool:
 
 def check(refresh_list=refresh) -> bool:
     """Look for a newer list. False without network."""
-    now = time.time()
-    profiles.set_setting("firmware_tried", now)
     try:
         refresh_list()
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    profiles.set_setting("firmware_checked", now)
     return True
+
+
+def looked(online: bool) -> None:
+    """The user has been told. Not earlier: RazerHub may be closed while it is still asking the devices."""
+    now = time.time()
+    profiles.set_setting("firmware_looked_by", __version__)
+    profiles.set_setting("firmware_tried", now)
+    if online:
+        profiles.set_setting("firmware_checked", now)
 
 
 def installed_version(entry: Entry, part: Part, devices=()) -> str:
@@ -152,15 +160,18 @@ def installed_version(entry: Entry, part: Part, devices=()) -> str:
     return ""
 
 
-def offers(devices=(), read=installed_version) -> list[Offer]:
+def look(devices=(), read=installed_version) -> tuple[list[Offer], list[Offer]]:
+    """The connected devices that are behind, and those that are up to date and could be installed again."""
     connected = {u.product_id for u in plugged_in()}
-    found = []
+    behind, current = [], []
     for entry in entries().values():
         installed = {p.product_id: v for p in entry.parts if p.product_id in connected
                      and (v := read(entry, p, devices)) and numbers(v)}
         if any(numbers(v) < numbers(entry.version) for v in installed.values()):
-            found.append(Offer(entry, installed))
-    return found
+            behind.append(Offer(entry, installed))
+        elif installed and entry.installable:
+            current.append(Offer(entry, installed))
+    return behind, current
 
 
 def to_announce(found: list[Offer]) -> list[Offer]:

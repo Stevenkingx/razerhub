@@ -1,4 +1,5 @@
 //! RazerHub's installer: a window for people, `--cli` for terminals, `root …` for its own administrator part.
+mod lang;
 mod root;
 mod system;
 mod ui;
@@ -30,6 +31,7 @@ fn main() {
     } else if flag("--cli") {
         std::process::exit(cli(flag));
     } else {
+        lang::set(&user::saved_language().unwrap_or_else(|| lang::of_system(|v| std::env::var(v).ok()).into()));
         let demo = args.iter().position(|a| a == "--demo").and_then(|i| args.get(i + 1)).cloned();
         if let Err(e) = ui::run(demo) {
             eprintln!("The window could not be opened ({e}). Use the terminal instead: razerhub-installer --cli");
@@ -54,7 +56,7 @@ fn cli(flag: impl Fn(&str) -> bool) -> i32 {
         work::uninstall("sudo", tell);
         return code;
     }
-    let choices = Choices { openrazer: flag("--kernel-driver") && !system::openrazer_installed(), at_login: !flag("--no-autostart"), icon: !flag("--no-icon") };
+    let choices = Choices { openrazer: flag("--kernel-driver") && !system::openrazer_installed(), at_login: !flag("--no-autostart"), icon: !flag("--no-icon"), language: None };
     work::install("sudo", choices, tell);
     if code == 0 {
         println!("\nRazerHub is installed.");
