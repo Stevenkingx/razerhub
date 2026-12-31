@@ -11,13 +11,14 @@ from pathlib import Path
 
 from .. import __version__, profiles
 from ..catalog import plugged_in
-from . import bootloader
+from . import FirmwareError, bootloader, camera
 
 LIST = Path(__file__).resolve().parent.parent / "data/firmware.json"
 ADDRESS = "https://raw.githubusercontent.com/Stevenkingx/razerhub/main/razerhub/data/firmware.json"
 SHARE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "razerhub/firmware"
 WEEK, DAY = 7 * 86400, 86400
 MAX_LIST = 1 << 20
+METHODS = {m.METHOD: m for m in (bootloader, camera)}  # each has a Bus and install()
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,7 @@ class Entry:
 
     @property
     def installable(self) -> bool:
-        return bool(self.method == bootloader.METHOD and self.url and self.sha256
+        return bool(self.method in METHODS and self.url and self.sha256
                     and (self.tested or os.environ.get("RAZERHUB_FIRMWARE_TEST")))
 
 
@@ -146,10 +147,10 @@ def looked(online: bool) -> None:
 
 def installed_version(entry: Entry, part: Part, devices=()) -> str:
     """What a part has now, or "" when it cannot be read."""
-    if entry.method == bootloader.METHOD:
+    if entry.method in METHODS:
         try:
-            return bootloader.HidBus().version(part.product_id, part.dongle)
-        except (OSError, bootloader.NoAnswer):
+            return METHODS[entry.method].Bus().version(part.product_id, part.dongle)
+        except (OSError, FirmwareError, bootloader.NoAnswer):
             return ""
     for d in devices:
         if d.product_id == part.product_id:

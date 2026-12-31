@@ -100,11 +100,16 @@ install the current version again.
 
 RazerHub does not contain Razer's firmware. It downloads Razer's own updater from Razer's server, checks that it is
 exactly the known file, takes the firmware out without running the program, and sends it to the device in the same way
-that updater does. It then reads everything back before the device starts it. Drawings show how to get the device ready, and a popup with the
-percentage stays on screen until it can be unplugged. An interrupted update can be started again.
+that updater does. A popup with the percentage stays on screen until it is done.
 
-Installing is only offered for models on which it has been tried. So far that is one, the **Basilisk V3 Pro** (mouse and
-wireless dongle, from 2.50.03 to 3.00.01). For the others RazerHub tells you about new versions and links to Razer's page.
+Installing is only offered for models on which it has been tried:
+
+* **Basilisk V3 Pro** (mouse and wireless dongle, 3.00.01): about a minute each. Drawings show how to get the device
+  ready. Everything is read back before the device starts it, and an interrupted update can be started again.
+* **Kiyo V2** (1.0.2.3): about five minutes, during which no program can use the camera. The camera checks what it
+  received by itself. What an interruption does to it has not been tried.
+
+For the others RazerHub tells you about new versions and links to Razer's page.
 
 ## Keyboards, mice and mousepads
 

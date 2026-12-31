@@ -718,5 +718,14 @@
  "Model, technical description, and the versions of RazerHub and Linux. No serial number.": "Modello, descrizione tecnica e versioni di RazerHub e Linux. Nessun numero di serie.",
  "Preparing the report...": "Preparazione della segnalazione...",
  "The details are too long for the link, so they have been copied. Paste them in the form in place of the ones that are there.": "I dati sono troppo lunghi per il link, quindi sono stati copiati. Incollali nel modulo al posto di quelli presenti.",
- "The report could not be prepared: {reason}": "Impossibile preparare la segnalazione: {reason}"
+ "The report could not be prepared: {reason}": "Impossibile preparare la segnalazione: {reason}",
+ "The new firmware was written, but the camera has not come back.": "Il nuovo firmware è stato scritto, ma la webcam non è ricomparsa.",
+ "The camera does not answer ({reason}). Nothing was changed.": "La webcam non risponde ({reason}). Non è stato modificato nulla.",
+ "Another program is using the camera. Close it, and the picture in RazerHub, and start again. Nothing was changed.": "Un altro programma sta usando la webcam. Chiudilo, chiudi anche l'immagine in RazerHub e ricomincia. Non è stato modificato nulla.",
+ "If the update is interrupted, the camera may stop working. It can be tried again as long as the camera still answers, but nobody can promise that it always works.": "Se l'aggiornamento si interrompe, la webcam potrebbe smettere di funzionare. Si può riprovare finché la webcam risponde ancora, ma nessuno può promettere che funzioni sempre.",
+ "The camera cannot be used meanwhile, about five minutes. Close the programs that use it.": "Nel frattempo la webcam non si può usare, per circa cinque minuti. Chiudi i programmi che la usano.",
+ "Sending the new firmware...": "Invio del nuovo firmware...",
+ "The camera is saving it...": "La webcam lo sta salvando...",
+ "It takes about five minutes. You cannot use the camera meanwhile, and at the end it disconnects for a moment.": "Ci vogliono circa cinque minuti. Nel frattempo non puoi usare la webcam, e alla fine si scollega per un momento.",
+ "Unplug the camera, wait ten seconds, plug it in again and press “Try again”. If RazerHub cannot finish the update, Razer's own updater on a Windows computer may.": "Scollega la webcam, attendi dieci secondi, ricollegala e premi “Riprova”. Se RazerHub non riesce a completare l'aggiornamento, forse può farlo il programma di Razer su un computer Windows."
 }

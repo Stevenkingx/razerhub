@@ -8,8 +8,8 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
-from ..firmware import FirmwareError, bootloader, index, package
-from ..firmware.bootloader import HidBus, Interrupted
+from ..firmware import FirmwareError, bootloader, camera, index, package
+from ..firmware.bootloader import Interrupted
 from ..firmware.index import Entry, Part, numbers
 from ..i18n import language, tr
 from ..notify import ask
@@ -27,10 +27,19 @@ RISKS = (
     tr("The device may forget settings stored in it, and RazerHub cannot put the old firmware back."),
     tr("RazerHub is not made by Razer. Razer does not support updating with it."),
 )
+CAMERA_RISKS = (
+    tr("If the update is interrupted, the camera may stop working. It can be tried again as long as the camera still "
+       "answers, but nobody can promise that it always works."),
+    RISKS[1],
+    tr("The camera cannot be used meanwhile, about five minutes. Close the programs that use it."),
+    *RISKS[3:],
+)
 STEPS = {"enter": tr("Starting update mode..."), "erase": tr("Removing the old firmware..."),
          "write": tr("Writing the new firmware..."), "check": tr("Checking what was written..."),
-         "restart": tr("Restarting the device...")}
-SHARE_OF_BAR = {"enter": (0, 5), "erase": (5, 5), "write": (10, 50), "check": (60, 35), "restart": (95, 5)}
+         "restart": tr("Restarting the device..."),
+         "send": tr("Sending the new firmware..."), "save": tr("The camera is saving it...")}
+SHARE_OF_BAR = {"send": (0, 95), "save": (0, 95),  # of a camera: they say how far the whole update is
+                "enter": (0, 5), "erase": (5, 5), "write": (10, 50), "check": (60, 35), "restart": (95, 5)}
 
 
 def installed_text(installed: dict[int, str]) -> str:
@@ -48,7 +57,9 @@ class FirmwareWindow(QWidget):
 
     def __init__(self, entry: Entry, installed: dict[int, str], bus=None, exe: bytes | None = None):
         super().__init__()
-        self.entry, self.installed, self.bus = entry, dict(installed), bus or HidBus()
+        self.method = index.METHODS.get(entry.method, bootloader)
+        self.entry, self.installed, self.bus = entry, dict(installed), bus or self.method.Bus()
+        self.camera = self.method is camera
         self.exe = exe  # given in rehearsals; otherwise it comes from Razer
         self.images: dict[int, package.Image] = {}
         self.todo: list[Part] = []
@@ -139,7 +150,7 @@ class FirmwareWindow(QWidget):
         self.panel.addSpacing(4)
         self.panel.addWidget(label(tr("Before you start"), "section"))
         self.panel.addWidget(label("<ul style='margin-left:-22px'>" + "".join(
-            f"<li style='margin-bottom:5px'>{r}</li>" for r in RISKS) + "</ul>", wrap=True))
+            f"<li style='margin-bottom:5px'>{r}</li>" for r in (CAMERA_RISKS if self.camera else RISKS)) + "</ul>", wrap=True))
         agree = QCheckBox(tr("I have read this and want to update the device"))
         self.panel.addWidget(agree)
         start = self._buttons((tr("Finish the update") if waiting else tr("Start"), self.start),
@@ -210,14 +221,17 @@ class FirmwareWindow(QWidget):
     def update_part(self) -> None:
         part = self.todo[0]
         name = named(part)
-        self._working(tr("Updating the {name}", name=name), tr("It takes about a minute. It is normal that it does "
-                                                               "not work meanwhile and that its lights go out."))
+        self._working(tr("Updating the {name}", name=name),
+                      tr("It takes about five minutes. You cannot use the camera meanwhile, and at the end it "
+                         "disconnects for a moment.") if self.camera else
+                      tr("It takes about a minute. It is normal that it does not work meanwhile and that its lights go "
+                         "out."))
         self.panel.insertWidget(self.panel.count() - 1, label(tr("Do not unplug it and do not turn off the computer."),
                                                               "warning", wrap=True))
         self.part = part
         FirmwareWindow.working += 1
         self._percent(0)
-        self._run(lambda progress: bootloader.install(self.images[part.product_id], part.dongle,
+        self._run(lambda progress: self.method.install(self.images[part.product_id], part.dongle,
                                                       lambda step, f: progress(step, f, None), self.bus),
                   lambda version: self._updated(part, version), self._progress)
 
@@ -311,6 +325,8 @@ class FirmwareWindow(QWidget):
         self._page(tr("The update did not finish") if stopped else tr("The update could not be done"), message)
         if stopped:
             self.panel.addWidget(label(
+                tr("Unplug the camera, wait ten seconds, plug it in again and press “Try again”. If RazerHub cannot "
+                   "finish the update, Razer's own updater on a Windows computer may.") if self.camera else
                 tr("Unplug the device, wait ten seconds, plug it in again and press “Try again”. It is normal that "
                    "it does not work until the update is finished. If RazerHub cannot finish it, Razer's own "
                    "updater on a Windows computer may."), wrap=True))

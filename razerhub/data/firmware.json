@@ -1,5 +1,5 @@
 {
-  "serial": 2026123002,
+  "serial": 2026123101,
   "devices": [
     {
       "id": "basilisk-v3-pro",
@@ -35,7 +35,12 @@
       "name": "Razer Kiyo V2",
       "kind": "webcam",
       "version": "1.0.2.3",
-      "page": "https://mysupport.razer.com/app/answers/detail/a_id/4166",
+      "page": "https://mysupport.razer.com/app/answers/detail/a_id/20612",
+      "url": "https://dl.razerzone.com/drivers/KiyoV2/win/3107481602D92323C0CD1348041773FD/KiyoV2_0E0B_FirmwareUpdater_v1.0.2.3_r1.exe",
+      "size": 4802800,
+      "sha256": "cce6c0f4acb9aadb44bd96f1f1a9d4f4a0d715237070d3cf7b1f4d3ba119cfa9",
+      "method": "uvc-ait",
+      "tested": true,
       "parts": [
         {
           "product": "0e0b",

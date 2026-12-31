@@ -1,8 +1,8 @@
 """Razer's updater: downloading it from Razer, checking it, and taking the firmware out without running it.
 
 The .exe is a small unpacker followed by "Razer Customer Firmware Updater", the name of the program inside, and a
-ZIP. In the ZIP, DeviceUpdater.resources (a .NET resource file) says which device it is for and has the firmware
-as the lines of an Intel HEX file.
+ZIP. In the ZIP, DeviceUpdater.resources (a .NET resource file) says which device it is for and has the firmware:
+as the lines of an Intel HEX file, or for cameras as two files in numbered pieces.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ RAZER_HOST = "dl.razerzone.com"
 MARK = b"Razer Customer Firmware Updater"
 MAX_EXE, MAX_RESOURCES = 200 << 20, 64 << 20
 SMALLEST, LARGEST = 4 << 10, 2 << 20  # bytes of firmware in one device
+LARGEST_CAMERA, SECTOR, CAMERA_FILE = 16 << 20, 1024, bytes.fromhex("B0002000")
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,13 @@ class Image:
     def end(self) -> int:
         """The address after the last byte, which is how Razer's updater says it."""
         return self.start + len(self.data)
+
+
+@dataclass(frozen=True)
+class CameraImage:
+    product_id: int
+    version: str
+    files: tuple[bytes, ...]  # in the order they are sent
 
 
 # --- getting it
@@ -125,8 +133,8 @@ def _length(b: bytes, at: int) -> tuple[int, int]:
     raise ValueError("bad length")
 
 
-def parse_resources(b: bytes) -> dict[str, str | int | bool]:
-    """The text, whole numbers and yes/no values of a .NET .resources file (version 2)."""
+def parse_resources(b: bytes) -> dict[str, str | int | bool | bytes]:
+    """The text, whole numbers, yes/no values and pieces of data of a .NET .resources file (version 2)."""
     magic, _, skip = struct.unpack_from("<III", b, 0)
     if magic != 0xBEEFCACE:
         raise ValueError("not a resource file")
@@ -144,7 +152,7 @@ def parse_resources(b: bytes) -> dict[str, str | int | bool]:
     at += 4 * count
     values = struct.unpack_from("<I", b, at)[0]
     names = at + 4
-    found: dict[str, str | int | bool] = {}
+    found: dict[str, str | int | bool | bytes] = {}
     for position in positions:
         n, p = _length(b, names + position)
         name = b[p:p + n].decode("utf-16-le")
@@ -158,6 +166,13 @@ def parse_resources(b: bytes) -> dict[str, str | int | bool]:
             found[name] = bool(b[p])
         elif kind == 8:
             found[name] = struct.unpack_from("<i", b, p)[0]
+        elif kind == 10:
+            found[name] = struct.unpack_from("<q", b, p)[0]
+        elif kind == 32:
+            n = struct.unpack_from("<I", b, p)[0]
+            if p + 4 + n > len(b):
+                raise ValueError("cut short")
+            found[name] = b[p + 4:p + 4 + n]
     return found
 
 
@@ -197,10 +212,35 @@ def _starts_here(start: int, data: bytes) -> bool:
     return 0x10000000 <= stack < 0x30000000 and reset & 1 == 1 and start <= reset < start + len(data)
 
 
-def images(exe: bytes) -> list[Image]:
-    """The firmware for each device in an updater of the kind bootloader.py can install."""
+def _camera_file(values: dict, name: str) -> bytes:
+    size = int(values[f"{name}FileSize"])
+    if not SMALLEST <= size <= LARGEST_CAMERA:
+        raise ValueError("unlikely size")
+    data = b"".join(values[f"{name}Sector{i}"] for i in range(-(-size // SECTOR)))
+    if len(data) != size or f"{name}Sector{-(-size // SECTOR)}" in values:
+        raise ValueError("incomplete")
+    if data[:4] != CAMERA_FILE or struct.unpack_from("<I", data, 16)[0] != size - 32:  # its header says how long it is
+        raise ValueError("does not look like firmware")
+    return data
+
+
+def _camera(values: dict) -> CameraImage:
+    def value(name):
+        return str(values.get(name, "")).strip().upper()
+
+    if [value(n) for n in ("VID", "SupportDevNum", "Mode", "ROMVID", "ROMPID", "UpdateIQFile")] \
+            != ["1532", "1", "3", "114D", "8A03", "1"]:
+        raise FirmwareError(tr("RazerHub does not know how to install this kind of firmware yet."))
+    return CameraImage(int(value("PID"), 16), value("Dev1NewFWVer"),
+                       (_camera_file(values, "Device1FW"), _camera_file(values, "IQFW")))
+
+
+def images(exe: bytes) -> list[Image | CameraImage]:
+    """The firmware for each device in an updater of the kinds that bootloader.py and camera.py can install."""
     try:
         values = _resources(exe)
+        if "Device1FWFileSize" in values:
+            return [_camera(values)]
         count = values.get("DeviceNum")
         found = []
         for n in ([""] if count is None else [str(i + 1) for i in range(int(count))]):
@@ -222,12 +262,12 @@ def images(exe: bytes) -> list[Image]:
         if not found:
             raise ValueError("empty")
         return found
-    except (ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile, UnicodeDecodeError) as e:
+    except (ValueError, KeyError, IndexError, struct.error, zipfile.BadZipFile, UnicodeDecodeError, TypeError) as e:
         raise FirmwareError(tr("The firmware in this file could not be read ({reason}). Nothing was changed.",
                                reason=e)) from e
 
 
-def images_for(entry: Entry, exe: bytes) -> dict[int, Image]:
+def images_for(entry: Entry, exe: bytes) -> dict[int, Image | CameraImage]:
     """The firmware of each part of a device, if the file really is for that device and version."""
     found = {i.product_id: i for i in images(exe)}
     if set(found) != {p.product_id for p in entry.parts} \

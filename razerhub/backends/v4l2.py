@@ -31,6 +31,10 @@ VIDIOC_S_CTRL = _iowr("V", 28, struct.calcsize(_CONTROL_FMT))
 VIDIOC_QUERYCTRL = _iowr("V", 36, struct.calcsize(_QUERYCTRL_FMT))
 VIDIOC_QUERYMENU = _iowr("V", 37, struct.calcsize(_QUERYMENU_FMT))
 
+_FORMAT_SIZE = 208  # struct v4l2_format, 64 bits
+VIDIOC_G_FMT, VIDIOC_S_FMT = _iowr("V", 4, _FORMAT_SIZE), _iowr("V", 5, _FORMAT_SIZE)
+VIDIOC_REQBUFS = _iowr("V", 8, 20)  # struct v4l2_requestbuffers
+
 FLAG_NEXT_CTRL = 0x80000000
 FLAG_DISABLED, FLAG_GRABBED, FLAG_READ_ONLY, FLAG_INACTIVE = 0x1, 0x2, 0x4, 0x10
 
@@ -174,6 +178,13 @@ class V4L2Device:
     def set(self, ctrl_id: int, value: int) -> None:
         buf = bytearray(struct.pack(_CONTROL_FMT, ctrl_id, int(value)))
         fcntl.ioctl(self.fd, VIDIOC_S_CTRL, buf, True)
+
+    def reserve(self) -> None:
+        """Keep other programs from starting the picture until this is closed. EBUSY when one already has."""
+        form = bytearray(struct.pack("<I", 1).ljust(_FORMAT_SIZE, b"\0"))
+        fcntl.ioctl(self.fd, VIDIOC_G_FMT, form, True)
+        fcntl.ioctl(self.fd, VIDIOC_S_FMT, form, True)  # the same one: until then there is no size to reserve
+        fcntl.ioctl(self.fd, VIDIOC_REQBUFS, bytearray(struct.pack("<5I", 1, 1, 1, 0, 0)), True)  # capture, mmap
 
     # --- UVC extension units ---
 

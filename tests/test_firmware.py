@@ -20,10 +20,11 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["RAZERHUB_LANGUAGE"] = "en"  # the tests look for the English texts
 
-from razerhub.firmware import FirmwareError, bootloader, index, package  # noqa: E402
+from razerhub.firmware import FirmwareError, bootloader, camera, index, package  # noqa: E402
 from razerhub.firmware.bootloader import Interrupted  # noqa: E402
 from razerhub.firmware.package import Image  # noqa: E402
-from razerhub.firmware.simulator import SimulatedBus, SimulatedDevice  # noqa: E402
+from razerhub.firmware.simulator import (SimulatedBus, SimulatedCamera, SimulatedCameraBus,  # noqa: E402
+                                         SimulatedDevice)
 
 
 def program(start: int, size: int = 5000) -> bytes:
@@ -61,6 +62,8 @@ def resources(values: dict) -> bytes:
         names += length(len(name)) + name + struct.pack("<I", len(data))
         if isinstance(v, bool):
             data += b"\x02" + bytes([v])
+        elif isinstance(v, bytes):
+            data += b"\x20" + struct.pack("<I", len(v)) + v
         elif isinstance(v, int):
             data += b"\x08" + struct.pack("<i", v)
         else:
@@ -79,13 +82,30 @@ def updater(change=None) -> bytes:
         lines = hex_lines(start, program(start))
         values[f"Dev{n}FWLineNum"] = len(lines)
         values |= {f"Dev{n}FWLine{i}": line for i, line in enumerate(lines)}
-    values |= change or {}
+    return packed(values | (change or {}))
+
+
+def packed(values: dict) -> bytes:
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w") as f:
         f.writestr("DeviceUpdater.resources", resources(values))
     name = b"Updater.exe"
     return b"MZ" + bytes(500) + package.MARK + struct.pack("<I", len(name)) + name \
         + struct.pack("<Q", len(z.getvalue())) + z.getvalue() + b"signature"
+
+
+def camera_file(size: int) -> bytes:
+    return package.CAMERA_FILE + bytes(12) + struct.pack("<I", size - 32) + bytes(i * 7 % 251 for i in range(size - 20))
+
+
+def camera_updater(change=None) -> bytes:
+    values: dict = {"VID": "1532", "PID": "0E0B", "SupportDevNum": "1", "Mode": "3", "ROMVID": "114D", "ROMPID": "8A03",
+                    "UpdateIQFile": 1, "Dev1NewFWVer": "1.0.2.3"}
+    for name, size in (("Device1FW", 12304), ("IQFW", 20512)):
+        data, values[f"{name}FileSize"] = camera_file(size), size
+        pieces = {f"{name}Sector{i}": data[i * 1024:(i + 1) * 1024] for i in range(-(-size // 1024))}
+        values |= {k: pieces[k] for k in sorted(pieces)}  # as in Razer's file: 0, 1, 10, 11, 2...
+    return packed(values | (change or {}))
 
 
 EXE = updater()
@@ -213,6 +233,98 @@ class InstallTest(Quick):
             with self.assertRaises(Interrupted):
                 self.install()
         self.assertNotIn("10/05", self.device.log)
+
+
+def camera_entry(**change) -> index.Entry:
+    return entry(id="camera", name="Razer Test Camera", kind="webcam", version="1.0.2.3", method=camera.METHOD,
+                 parts=(index.Part(0x0E0B, "Webcam"),), **change)
+
+
+class CameraTest(Quick):
+    def setUp(self):
+        super().setUp()
+        for name, value in (("PACE", 0), ("SETTLE", 0), ("POLL", 0), ("RETURN_SECONDS", 0.3),
+                            ("awake", contextlib.nullcontext), ("_wait", lambda condition, _s: condition())):
+            p = mock.patch.object(camera, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.image = package.images_for(camera_entry(), camera_updater())[0x0E0B]
+        self.camera = SimulatedCamera(self.image, "1.0.2.1")
+        self.bus = SimulatedCameraBus(self.camera)
+
+    def install(self, **kw):
+        return camera.install(self.image, bus=self.bus, **kw)
+
+    def test_puts_the_pieces_in_order(self):
+        self.assertEqual(self.image.files, (camera_file(12304), camera_file(20512)))
+
+    def test_refuses_damage(self):
+        for change in ({"VID": "046D"}, {"Mode": "2"}, {"UpdateIQFile": 0}, {"IQFWSector3": b"short"},
+                       {"Device1FWSector0": bytes(1024)}, {"IQFWFileSize": 20480}, {"Device1FWSector13": b"more"},
+                       {"IQFWSector4": "text"}):
+            with self.subTest(change), self.assertRaises(FirmwareError):
+                package.images(camera_updater(change))
+
+    def test_whole_update(self):
+        steps = []
+        self.assertEqual(self.install(progress=lambda s, f: steps.append((s, f))), "1.0.2.3")
+        self.assertEqual(list(dict.fromkeys(s for s, _ in steps)), ["send", "save", "restart"])
+        told = [f for s, f in steps if s != "restart"]
+        self.assertEqual(told, sorted(told))
+        self.assertEqual([(s, d.hex()) for s, d in self.camera.log][:-1], [  # as Razer's updater
+            (1, "c003010000000000"),
+            (4, "2c00000000000000"), (4, "0100030010300000"), (4, "0101030010300000"),
+            (4, "2c00000000000000"), (4, "0100030020500000"), (4, "0101030020500000"),
+            (1, "c00e070200000000")])
+
+    def test_nothing_is_sent_when_it_cannot_start(self):
+        self.camera.in_use = True
+        with self.assertRaises(FirmwareError) as e:
+            self.install()
+        self.assertNotIsInstance(e.exception, Interrupted)
+        self.camera.in_use, self.camera.plugged = False, False
+        with self.assertRaises(FirmwareError) as e:
+            self.install()
+        self.assertNotIsInstance(e.exception, Interrupted)
+        self.assertEqual(self.camera.log, [])
+
+    def test_unplugged_and_done_again(self):
+        self.camera.unplug_after = 500  # in the second file
+        with self.assertRaises(Interrupted):
+            self.install()
+        self.camera.plugged = True
+        self.assertEqual(self.install(), "1.0.2.3")
+
+    def test_a_file_it_cannot_save_is_not_started(self):
+        self.camera.refuse_to_save = True
+        with self.assertRaises(Interrupted):
+            self.install()
+        self.assertNotIn("c00e0702", [d.hex()[:8] for _, d in self.camera.log])
+
+    def test_another_program_has_the_picture(self):
+        node = mock.Mock(path="/dev/null", index=0)
+        device = mock.MagicMock()
+        device.__enter__.return_value = device
+        device.reserve.side_effect = OSError(16, "busy")
+        with mock.patch.object(camera.v4l2, "enumerate_video", return_value=[node]), \
+                mock.patch.object(camera.v4l2, "V4L2Device", return_value=device), \
+                self.assertRaises(FirmwareError) as e:
+            camera.install(self.image)
+        self.assertIn("Another program", str(e.exception))
+        device.xu_set.assert_not_called()
+
+
+class ReserveTest(unittest.TestCase):
+    def test_sets_the_size_first(self):
+        """Without a size the kernel refuses, and writes a warning in its log."""
+        from razerhub.backends import v4l2
+
+        asked = []
+        with mock.patch.object(v4l2.fcntl, "ioctl", lambda fd, request, data, change: asked.append(request)):
+            with v4l2.V4L2Device("/dev/null") as device:
+                device.reserve()
+        self.assertEqual(asked, [v4l2.VIDIOC_G_FMT, v4l2.VIDIOC_S_FMT, v4l2.VIDIOC_REQBUFS])
+        self.assertEqual(asked, [0xC0D05604, 0xC0D05605, 0xC0145608])  # as in linux/videodev2.h
 
 
 class RecognizeTest(Quick):
@@ -379,6 +491,29 @@ class WindowTest(Quick):
             percents = [n for n, _ in part]
             self.assertEqual((percents[0], percents[-1], percents), (0, 100, sorted(percents)))
         self.assertEqual(type(w).working, 0)
+
+    def test_a_camera(self):
+        from PySide6.QtWidgets import QLabel
+
+        from razerhub.gui.firmware import FirmwareWindow
+
+        exe = camera_updater()
+        device = SimulatedCamera(package.images(exe)[0], "1.0.2.1")
+        with mock.patch.object(camera, "PACE", 0), mock.patch.object(camera, "SETTLE", 0), \
+                mock.patch.object(camera, "awake", contextlib.nullcontext), \
+                mock.patch.object(camera, "_wait", lambda condition, _s: condition()):
+            w = FirmwareWindow(camera_entry(), {0x0E0B: "1.0.2.1"}, SimulatedCameraBus(device), exe)
+            self.addCleanup(w.deleteLater)
+            w.show()
+            self.assertTrue(any("five minutes" in x.text() for x in w.findChildren(QLabel)))
+            self.agree(w)
+            self.button(w, "Start").click()
+            self.until(lambda: self.button(w, "Update the webcam"))
+            self.button(w, "Update the webcam").click()
+            self.until(lambda: self.button(w, "Close") and not w.busy)
+        self.assertEqual(device.version, "1.0.2.3")
+        percents = [n for n, _ in self.popups]
+        self.assertEqual((percents[-1], percents), (100, sorted(percents)))
 
     def test_the_same_version_again(self):
         from razerhub.gui.firmware import FirmwareWindow

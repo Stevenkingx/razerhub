@@ -322,3 +322,6 @@ def install(image, dongle: bool = False, progress=lambda step, fraction: None, b
             return _insist(lambda: bus.version(image.product_id, dongle), 10)
         except (OSError, NoAnswer):
             return ""
+
+
+Bus = HidBus
