@@ -598,7 +598,7 @@
  "Stage {n}": "Nível {n}",
  "Direction": "Direção",
  "Switches to free spin automatically when you flick the wheel.": "Passa para giro livre automaticamente quando você impulsiona a roda.",
- "Mouse is connected by cable — configure it on the wired entry.": "O mouse está conectado por cabo: configure-o na entrada com fio.",
+ "The mouse is off, or connected by cable. On its cable it has an entry of its own.": "O mouse está desligado ou conectado por cabo. Com o cabo, ele tem sua própria entrada.",
  "White balance": "Balanço de branco",
  "Framing": "Enquadramento",
  "Exposure mode": "Modo de exposição",

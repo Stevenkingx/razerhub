@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import configparser
+import importlib.util
 import re
+import shutil
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -133,6 +137,30 @@ class FirstTimeTest(unittest.TestCase):
             d.persistence.add_section("S1")
             d.restore_dpi_poll_rate()
         self.assertEqual(wrote, ["brightness", "dpi"])
+
+
+@unittest.skipUnless(shutil.which("dbus-run-session") and all(map(importlib.util.find_spec, ("dbus", "gi", "pyudev"))),
+                     "needs dbus-run-session and what OpenRazer's daemon uses")
+class CableTest(unittest.TestCase):
+    """A wireless mouse has one serial number, on its cable and through its receiver."""
+
+    CABLE, RECEIVER = "00AA=ABC123 00AB=UNKNOWN_153200AB_0000", "00AB=ABC123"
+
+    def steps(self, start):
+        r = subprocess.run(["dbus-run-session", "--", sys.executable, str(ROOT / "tests/service_check.py"), start],
+                           capture_output=True, text=True, timeout=60)
+        self.assertNotIn("Traceback", r.stderr + r.stdout)
+        return [line for line in r.stdout.splitlines() if line.split()[0] in ("start", "on", "off", "listening", "switched")]
+
+    def test_from_the_cable_to_the_receiver_and_back(self):
+        self.assertEqual(self.steps("cable"), [
+            f"start {self.CABLE} 1600:1600", f"off {self.RECEIVER} 3200:3200", f"on {self.CABLE} 3200:3200",
+            f"off {self.RECEIVER} 3200:3200", "listening True", f"switched off and on {self.RECEIVER} 3200:3200"])
+
+    def test_from_the_receiver_to_the_cable_and_back(self):
+        self.assertEqual(self.steps("wireless"), [
+            f"start {self.RECEIVER} 1600:1600", f"on {self.CABLE} 3200:3200", f"off {self.RECEIVER} 3200:3200",
+            f"on {self.CABLE} 3200:3200", "listening True"])
 
 
 if __name__ == "__main__":

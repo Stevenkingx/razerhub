@@ -14,6 +14,9 @@ jobs:
       - run: make -C native
       - run: python -m unittest discover -s tests
         env: { QT_QPA_PLATFORM: offscreen }
+      # OpenRazer's daemon needs the system's Python: its libraries are not on PyPI in a ready-made form
+      - run: sudo apt-get install -y dbus python3-dbus python3-gi python3-pyudev python3-numpy
+      - run: /usr/bin/python3 -m unittest -v tests.test_direct
   installer:
     runs-on: ubuntu-22.04
     steps:

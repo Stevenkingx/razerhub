@@ -379,7 +379,7 @@ class OpenRazerDevice(Device):
         d, feats = self.dev, []
         if self.is_idle_dongle:
             return [Feature("dongle", "Status", "info", "Status", persist=False,
-                            get=lambda: "Mouse is connected by cable — configure it on the wired entry.")]
+                            get=lambda: "The mouse is off, or connected by cable. On its cable it has an entry of its own.")]
 
         if self.has("brightness"):
             feats.append(Feature("brightness", "Brightness", "range", "Lighting", unit="%",
