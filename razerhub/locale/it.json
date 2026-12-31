@@ -81,7 +81,6 @@
  "Save as new profile": "Salva come nuovo profilo",
  "Profile name:": "Nome del profilo:",
  "Copy the device's details": "Copia i dati del dispositivo",
- "Model, USB ID and technical description. No serial number.": "Modello, ID USB e descrizione tecnica. Nessun numero di serie.",
  "Experimental": "Sperimentale",
  "Written from public notes about this model; we have not tried it on a real one. Please tell us how it goes.": "Scritto a partire da note pubbliche su questo modello; non lo abbiamo provato su uno vero. Raccontaci come va.",
  "Profile": "Profilo",
@@ -711,5 +710,13 @@
  "Version {version} is installed": "La versione {version} è installata",
  "It is the newest one. You can install it again, for example when the device does not work as it should.": "È la più recente. Puoi installarla di nuovo, per esempio se il dispositivo non funziona come dovrebbe.",
  "{name}: {now}, up to date": "{name}: {now}, aggiornato",
- "Install again...": "Installa di nuovo..."
+ "Install again...": "Installa di nuovo...",
+ "Tell us how it goes": "Raccontaci come va",
+ "Is something missing or not working?": "Manca qualcosa o non funziona?",
+ "Also ask the device what it answers to": "Chiedi anche al dispositivo a cosa risponde",
+ "This helps the most. RazerHub only sends it questions, nothing that changes it. If it is wireless, turn it on first.": "È ciò che aiuta di più. RazerHub gli invia solo domande, nulla che lo modifichi. Se è wireless, accendilo prima.",
+ "Model, technical description, and the versions of RazerHub and Linux. No serial number.": "Modello, descrizione tecnica e versioni di RazerHub e Linux. Nessun numero di serie.",
+ "Preparing the report...": "Preparazione della segnalazione...",
+ "The details are too long for the link, so they have been copied. Paste them in the form in place of the ones that are there.": "I dati sono troppo lunghi per il link, quindi sono stati copiati. Incollali nel modulo al posto di quelli presenti.",
+ "The report could not be prepared: {reason}": "Impossibile preparare la segnalazione: {reason}"
 }

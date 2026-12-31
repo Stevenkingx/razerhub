@@ -81,7 +81,6 @@
  "Save as new profile": "Als neues Profil speichern",
  "Profile name:": "Profilname:",
  "Copy the device's details": "Gerätedaten kopieren",
- "Model, USB ID and technical description. No serial number.": "Modell, USB-ID und technische Beschreibung. Keine Seriennummer.",
  "Experimental": "Experimentell",
  "Written from public notes about this model; we have not tried it on a real one. Please tell us how it goes.": "Nach öffentlichen Notizen zu diesem Modell geschrieben; an einem echten Gerät haben wir es nicht getestet. Bitte berichten Sie uns, wie es läuft.",
  "Profile": "Profil",
@@ -711,5 +710,13 @@
  "Version {version} is installed": "Version {version} ist installiert",
  "It is the newest one. You can install it again, for example when the device does not work as it should.": "Es ist die neueste. Sie können sie erneut installieren, zum Beispiel wenn das Gerät nicht richtig funktioniert.",
  "{name}: {now}, up to date": "{name}: {now}, aktuell",
- "Install again...": "Erneut installieren..."
+ "Install again...": "Erneut installieren...",
+ "Tell us how it goes": "Sagen Sie uns, wie es läuft",
+ "Is something missing or not working?": "Fehlt etwas oder funktioniert etwas nicht?",
+ "Also ask the device what it answers to": "Auch das Gerät fragen, worauf es antwortet",
+ "This helps the most. RazerHub only sends it questions, nothing that changes it. If it is wireless, turn it on first.": "Das hilft am meisten. RazerHub sendet ihm nur Fragen, nichts, was es verändert. Schalten Sie ein kabelloses Gerät vorher ein.",
+ "Model, technical description, and the versions of RazerHub and Linux. No serial number.": "Modell, technische Beschreibung und die Versionen von RazerHub und Linux. Keine Seriennummer.",
+ "Preparing the report...": "Der Bericht wird vorbereitet...",
+ "The details are too long for the link, so they have been copied. Paste them in the form in place of the ones that are there.": "Die Daten sind zu lang für den Link und wurden deshalb kopiert. Fügen Sie sie im Formular anstelle der vorhandenen ein.",
+ "The report could not be prepared: {reason}": "Der Bericht konnte nicht vorbereitet werden: {reason}"
 }

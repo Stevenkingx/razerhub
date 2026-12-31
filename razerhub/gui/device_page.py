@@ -7,19 +7,18 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QComboBox, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton,
     QScrollArea, QStackedWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .. import REPOSITORY, profiles
-from ..catalog import report_url
+from .. import profiles
 from ..devices.base import USER_ACTION, Device, Feature
 from ..i18n import tr
 from ..notify import notify_feature
 from .art import DeviceArt, read_lights
+from .report_box import ReportBox
 from .widgets import BandEditor, Battery, ColorRow, DpiStages, EffectPicker, Segmented, Slider, Switch, label
 
 KEYS = "keys"  # stands for the key remapping editor in TABS
@@ -231,28 +230,11 @@ class PendingPage(QWidget):
         panel.setSpacing(12)
         panel.addWidget(label(device.need.title, "section"))
         panel.addWidget(label(device.need.text, "subtitle", wrap=True))
-        line = QHBoxLayout()
         if device.need.action == "report":
-            if REPOSITORY:
-                b = QPushButton(tr("Report it on GitHub"))
-                b.setObjectName("primary")
-                b.setToolTip(tr("Opens the form in your browser, already filled in. You decide whether to send it."))
-                b.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(report_url(device, REPOSITORY))))
-                line.addWidget(b)
-            self.copy = QPushButton(tr("Copy the device's details"))
-            self.copy.setToolTip(tr("Model, USB ID and technical description. No serial number."))
-            self.copy.clicked.connect(self._copy)
-            line.addWidget(self.copy)
-        line.addStretch(1)
-        panel.addSpacing(6)
-        panel.addLayout(line)
+            panel.addSpacing(6)
+            panel.addWidget(ReportBox(device, primary=True))
         panel.addStretch(1)
         columns.addLayout(panel, 11)
-
-    def _copy(self):
-        QApplication.clipboard().setText(self.device.report())
-        self.copy.setText(tr("Copied"))
-        QTimer.singleShot(1500, self.copy, lambda: self.copy.setText(tr("Copy the device's details")))
 
     def _changed(self, feature=None):
         pass  # nothing to re-read
@@ -284,6 +266,9 @@ class DevicePage(QWidget):
             trial.setToolTip(tr("Written from public notes about this model; we have not tried it on a real one. "
                                 "Please tell us how it goes."))
             status.addWidget(trial)
+            tell = QPushButton(tr("Tell us how it goes"))
+            tell.clicked.connect(lambda: self.tab_group.buttons()[-1].click())  # About, where the report is
+            status.addWidget(tell)
         status.addStretch(1)
         stage.addLayout(status)
         self.art = DeviceArt(device.kind, device=device)
@@ -440,6 +425,10 @@ class DevicePage(QWidget):
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
             form.addRow(name, value)
         lay.addLayout(form)
+        lay.addSpacing(14)
+        lay.addWidget(label(tr("Tell us how it goes") if self.device.experimental
+                            else tr("Is something missing or not working?"), "section"))
+        lay.addWidget(ReportBox(self.device))
         lay.addStretch(1)
         return content
 

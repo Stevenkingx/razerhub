@@ -72,6 +72,14 @@ not have it.
 From the source: `./install.sh`, or build the installer with `installer/build.sh`. To run it without installing,
 compile the driver first: `make -C native` (needs a C compiler).
 
+## Reporting a device
+
+Every Razer device has **Report it on GitHub**: on its page when it is not supported, in its About tab when it is. The
+form opens in your browser, filled in; nothing is sent until you send it. The details are the model, its technical
+description, and the versions of RazerHub and Linux, without serial numbers. With **Also ask the device what it answers
+to** RazerHub sends it a short list of known questions, none of which changes it, and adds the answers. In the terminal:
+`razerhub report DEVICE --ask`.
+
 ## Languages
 
 English, Spanish, Brazilian Portuguese, French, German and Italian. The installer opens in the language of your system

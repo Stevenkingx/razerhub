@@ -81,7 +81,6 @@
  "Save as new profile": "Guardar como perfil nuevo",
  "Profile name:": "Nombre del perfil:",
  "Copy the device's details": "Copiar los datos del dispositivo",
- "Model, USB ID and technical description. No serial number.": "Modelo, ID USB y descripción técnica. Sin número de serie.",
  "Experimental": "Experimental",
  "Written from public notes about this model; we have not tried it on a real one. Please tell us how it goes.": "Hecho a partir de notas públicas sobre este modelo; no lo hemos probado en uno real. Cuéntanos cómo te va.",
  "Profile": "Perfil",
@@ -711,5 +710,13 @@
  "Version {version} is installed": "La versión {version} está instalada",
  "It is the newest one. You can install it again, for example when the device does not work as it should.": "Es la más nueva. Puedes instalarla otra vez, por ejemplo si el dispositivo no funciona como debería.",
  "{name}: {now}, up to date": "{name}: {now}, al día",
- "Install again...": "Instalar otra vez..."
+ "Install again...": "Instalar otra vez...",
+ "Tell us how it goes": "Cuéntanos cómo te va",
+ "Is something missing or not working?": "¿Falta algo o no funciona?",
+ "Also ask the device what it answers to": "Preguntar también al dispositivo a qué responde",
+ "This helps the most. RazerHub only sends it questions, nothing that changes it. If it is wireless, turn it on first.": "Es lo que más ayuda. RazerHub solo le envía preguntas, nada que lo cambie. Si es inalámbrico, enciéndelo antes.",
+ "Model, technical description, and the versions of RazerHub and Linux. No serial number.": "Modelo, descripción técnica y las versiones de RazerHub y Linux. Sin número de serie.",
+ "Preparing the report...": "Preparando el reporte...",
+ "The details are too long for the link, so they have been copied. Paste them in the form in place of the ones that are there.": "Los datos no caben en el enlace, así que se han copiado. Pégalos en el formulario en lugar de los que aparecen.",
+ "The report could not be prepared: {reason}": "No se pudo preparar el reporte: {reason}"
 }

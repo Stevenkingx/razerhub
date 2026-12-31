@@ -9,6 +9,7 @@
   razerhub apply                   re-apply each device's active profile
   razerhub view N                  recall Kiyo view preset N (bind it to a keyboard shortcut)
   razerhub language [es]           language of the windows and popups ("system" follows the desktop)
+  razerhub report DEVICE [--ask]   details of a device for a hardware report; --ask sends it questions, no changes
   razerhub osd [--demo]            volume on-screen display (the tray starts it)
   razerhub watch                   apply active profiles whenever a device is plugged in
   razerhub secureboot              Secure Boot & anti-cheat assistant (signed drivers, Fedora)
@@ -189,6 +190,9 @@ def main(argv=None) -> None:
     s = sub.add_parser("firmware", help="installed and published firmware versions")
     s.add_argument("action", nargs="?", choices=["inspect"], help="look inside one of Razer's updaters")
     s.add_argument("file", nargs="?")
+    s = sub.add_parser("report", help="the details of a device for a hardware report, also of one that is not supported")
+    s.add_argument("device")
+    s.add_argument("--ask", action="store_true", help="also ask the device what it answers to (changes nothing)")
     s = sub.add_parser("language", help="the language of the windows and popups; without a code, what it is now")
     s.add_argument("code", nargs="?", choices=["system", *i18n.available()])
     a = p.parse_args(argv)
@@ -214,7 +218,12 @@ def main(argv=None) -> None:
     if a.cmd == "firmware":
         return firmware(a)
     devices = discover_all()
-    if a.cmd == "list":
+    if a.cmd == "report":
+        from . import catalog, hardware_report
+
+        d = pick([*devices, *catalog.pending({x.product_id for x in devices})], a.device)
+        print(hardware_report.build(d, hardware_report.ask(d) if a.ask else []))
+    elif a.cmd == "list":
         for i, d in enumerate(devices):
             print(f"{i}  {d.kind:<9} {d.key:<28} {d.name}  ({d.backend})")
     elif a.cmd == "show":

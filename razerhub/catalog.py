@@ -13,7 +13,6 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from urllib.parse import urlencode
 
 from . import direct
 from .devices.base import RAZER_VID, Device
@@ -151,30 +150,6 @@ class PendingDevice(Device):
     @property
     def key(self) -> str:
         return f"pending:{self.product_id:04x}:{self.port}"
-
-    def report(self) -> str:
-        """What a developer needs to add the device. No serial number or anything else personal."""
-        from .backends.hidraw import enumerate_hidraw
-
-        lines = [f"Device: {self.name}", f"USB ID: {self.vendor_id:04x}:{self.product_id:04x}", f"Kind: {self.kind}",
-                 "Interfaces:"]
-        for i in sorted((USB / self.port).glob(f"{self.port}:*")):
-            lines.append("  " + "/".join(_read(i / f"bInterface{part}") for part in ("Class", "SubClass", "Protocol")))
-        for h in enumerate_hidraw(self.vendor_id, self.product_id):
-            lines.append(f"HID interface {h.interface}: {h.report_descriptor.hex()}")
-        return "\n".join(lines)
-
-
-def report_url(device: PendingDevice, repository: str) -> str:
-    """The project's hardware form with this device filled in. Nothing is sent until the user submits it."""
-    details = device.report()
-    while True:
-        url = f"{repository}/issues/new?" + urlencode({
-            "template": "hardware.yml", "title": f"[Hardware] {device.name} ({device.vendor_id:04x}:{device.product_id:04x})",
-            "details": details})
-        if len(url) <= 7500 or "\n" not in details:  # GitHub refuses longer addresses
-            return url
-        details = details.rsplit("\n", 1)[0]
 
 
 def pending(claimed: set[int]) -> list[PendingDevice]:

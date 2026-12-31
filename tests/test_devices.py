@@ -9,9 +9,7 @@ import tempfile
 import unittest
 from functools import reduce
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
-from urllib.parse import parse_qs, urlparse
 
 from razerhub import catalog, direct, dpi, profiles
 from razerhub.devices import headset, kiyo
@@ -69,15 +67,6 @@ class CatalogTest(unittest.TestCase):
         with mock.patch.object(direct, "in_use", return_value=False), \
                 mock.patch("importlib.util.find_spec", return_value=None):
             self.assertEqual(catalog.need(0x84).title, "Needs OpenRazer")
-
-    def test_report_link_is_filled_in_and_short_enough(self):
-        device = SimpleNamespace(name="Razer Thing", vendor_id=0x1532, product_id=0xF00,
-                                 report=lambda: "USB ID: 1532:0f00\n" + "\n".join("ab" * 400 for _ in range(30)))
-        url = catalog.report_url(device, "https://github.com/someone/something")
-        self.assertLessEqual(len(url), 7500)
-        q = parse_qs(urlparse(url).query)
-        self.assertEqual(q["template"], ["hardware.yml"])
-        self.assertTrue(q["details"][0].startswith("USB ID: 1532:0f00"))
 
 
 class FakeHid:

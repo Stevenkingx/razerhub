@@ -104,20 +104,27 @@ def _one(nodes: list[str]) -> str:
 
 
 @contextmanager
-def _alone(node: str):
-    """A port nobody else in RazerHub, in this program or another, uses meanwhile."""
+def alone(node: str):
+    """Nobody else in RazerHub, in this program or another, uses the device meanwhile."""
     from ..direct.native import Usb
 
     usb = Usb.get(_usb(node))
     try:
         with usb:
-            port = Port(HidDevice(node))
-            try:
-                yield port
-            finally:
-                port.close()
+            yield
     finally:
         usb.put()
+
+
+@contextmanager
+def _alone(node: str):
+    """A port of a device that is only ours."""
+    with alone(node):
+        port = Port(HidDevice(node))
+        try:
+            yield port
+        finally:
+            port.close()
 
 
 class HidBus:
